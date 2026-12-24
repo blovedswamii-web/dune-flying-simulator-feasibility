@@ -1,0 +1,15 @@
+s=open('index.html').read()
+def r(a,b,n=1):
+    global s
+    assert s.count(a)==n,(s.count(a),a[:90]); s=s.replace(a,b)
+r("B='#4d4a44',L='#77736a',D='#34322e'","B='#56565a',L='#77777a',D='#38383b'")
+r("mJetE=mat(0x4d4a44,.42,.5)","mJetE=mat(0x56565a,.42,.5)")
+r("line(P,p,L,13,1);line(P,p,'#59554d',2,1)","line(P,p,L,10,1);line(P,p,'#5f5f63',2,1)")
+for a,b in[("'#403d38'","'#454548'"),("'#3d3b37'","'#434347'"),("'#33312d'","'#39393c'"),("'#3e3b36'","'#444448'")]: r(a,b)
+r("g.fillStyle='rgba(28,27,25,.75)'","g.fillStyle='rgba(30,30,32,.42)'"); r(",2.4,2.4)",",1.8,1.8)",3)
+r("opacity:.68","opacity:.84")
+r("add(fanDoor,g,mat(0x868d92,.55,.2,{side:THREE.DoubleSide}))","add(fanDoor,g,mJet)")
+open('index.html','w').write(s)
+d=open('d1.cjs').read()
+d=d.replace("eye(-9,4.5,-13)","S.q.setFromAxisAngle(new S.p.constructor(0,0,1),0);eye(-7.5,8,-13.5,36,[0,.3,.3])")
+open('d4.cjs','w').write(d.replace("'f_","'g_"))
