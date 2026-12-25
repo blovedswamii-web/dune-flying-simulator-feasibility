@@ -122,7 +122,7 @@ $('tgun').onpointerdown = (e) => {
 $('tgun').onpointerup = $('tgun').onpointercancel = () => (WP.touch = 0);
 $('tmis').onclick = launch;
 const swap = () => {
-  setKind({ sirocco: 'f35', f35: 'f22', f22: 'halberd', halberd: 'sirocco' }[kind]);
+  setKind({ sirocco: 'f35', f35: 'f22', f22: 'sirocco' }[kind]);
   say(Q.name);
 };
 $('map').onchange = (e) => setMap(e.target.value);

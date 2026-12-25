@@ -1,6 +1,6 @@
 // Ocean and carrier pictures
 require('./util.cjs')([
-['o_start',"SW.setKind('halberd');SW.setMap('sea');SW.go();run(3);return st()"],
+['o_start',"SW.setKind('f35');SW.setMap('sea');SW.go();run(3);return st()"],
 ['o_vael',"const e=SW.strip();eye(new V(e.x-1500,e.y+130,e.z+900),new V(e.x,e.y+20,e.z),52)"],
 ['o_under',"const e=SW.strip();eye(new V(e.x-900,430,e.z-700),new V(e.x,e.y-60,e.z),62)"],
 ['o_deck',"const e=SW.strip();eye(new V(e.x-560,e.y+24,e.z+18),new V(e.x,e.y+60,e.z),66)"],

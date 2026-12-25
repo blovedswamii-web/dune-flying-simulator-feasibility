@@ -1,8 +1,4 @@
-// Halberd: pictures, hover, conversion, top speed, landing
-require('./util.cjs')([
-['h_q',"SW.setKind('halberd');SW.go();SW.setTime(2);S.p.y+=300;run(3);near([-11,4,-13],44)"],
-['h_top',"near([0,24,1],48)"],['h_rear',"K.Space=1;run(3);near([8,3.5,17],46)"],
-['h_fast',"S.p.y+=900;run(45);const a=st();K.Space=0;let g=0;K.KeyS=1;run(2.5,()=>{g=Math.max(g,S.g)});K.KeyS=0;return{a,g}"],
-['h_hover',"SW.spawn();SW.landMode();let t=0;run(60,()=>{t+=1/60;return S.hm>.99&&S.v.length()<3});near([-9,-4,-11],46);return{t:+t.toFixed(),...st()}"],
-['h_land',"const s=SW.station;S.p.set(s.x,s.y+30,s.z);S.v.set(0,0,0);K.ArrowDown=1;run(40,()=>S.landed);K.ArrowDown=0;run(1);near([-10,3,-12],46);return{sink:S.sink,...st()}"],
-['h_off',"K.ArrowUp=1;run(4);K.ArrowUp=0;SW.landMode();run(14);return st()"]]);
+// How the jets answer: roll rate, high angle of attack, bank hold, speed at height
+const one=k=>[k+'_fly',"SW.setKind('"+k+"');SW.go();const up=()=>{S.p.y=4000;S.v.set(0,0,-230);S.q.set(0,0,0,1);S.w.set(0,0,0);S.hold=null;S.mode=0;S.landed=false;S.pow=.7};up();run(1);let r=0;K.KeyD=1;run(1.5,()=>{r=Math.max(r,Math.abs(S.w.z))});K.KeyD=0;run(1);const e=()=>{const x=new V(1,0,0).applyQuaternion(S.q);return Math.asin(x.y)*57.3};up();K.KeyD=1;run(.42);K.KeyD=0;run(.6);const b0=e();run(5);const b1=e(),y1=S.p.y;up();let g=0,a=0;K.KeyS=1;run(7,()=>{g=Math.max(g,S.g);a=Math.max(a,S.alpha*57.3)});const low=S.v.length()*3.6;K.KeyS=0;run(4);const rec=S.alpha*57.3;up();S.p.y=10500;S.v.z=-300;K.Space=1;run(75);K.Space=0;const ab=S.mach;S.pow=1;run(60);return{roll:(r*57.3)|0,bank:[b0|0,b1|0],dy:(y1-4000)|0,g:+g.toFixed(1),aoa:a|0,low:low|0,rec:+rec.toFixed(1),ab:+ab.toFixed(2),dry:+S.mach.toFixed(2),y:S.p.y|0}"];
+require('./util.cjs')([one('f22'),one('f35'),
+['turn_pic',"SW.setKind('f22');S.p.y=1500;S.v.set(0,0,-230);S.q.set(0,0,0,1);S.w.set(0,0,0);S.hold=null;K.KeyD=1;run(.4);K.KeyD=0;K.KeyS=1;run(1.4);near([-8,7,16],58);K.KeyS=0;return st()"]]);

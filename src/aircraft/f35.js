@@ -439,7 +439,7 @@ const PM = 196,
       }
   });
 jetT.anisotropy = 8;
-const mJet = mat(0xffffff, 0.38, 0.55, { map: jetT, side: THREE.DoubleSide }),
+const mJet = mat(0xf2f4f6, 0.56, 0.24, { map: jetT, side: THREE.DoubleSide }),
   mJet2 = mJet,
   mJetE = mat(0x606367, 0.4, 0.55),
   mBlk = mat(0x060708, 1, 0, { side: THREE.DoubleSide }),

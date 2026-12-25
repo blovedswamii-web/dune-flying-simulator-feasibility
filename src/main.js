@@ -18,7 +18,6 @@ import './aircraft/sirocco.js';
 import './effects/plume.js';
 import './aircraft/f35.js';
 import './aircraft/f22.js';
-import './aircraft/halberd.js';
 import './aircraft/data.js';
 import './effects/dust.js';
 import './effects/flares.js';
@@ -47,14 +46,15 @@ import { buildWorld } from './world/build.js';
 import { stormEdge } from './world/landing.js';
 import { BIG, bigA, bigU, seaAt, seaPhase } from './world/waves.js';
 import { buildRunways, findRunway, strip } from './world/runway.js';
-import { buildSea, reef, sprayTick } from './world/sea.js';
+import { buildSea, sprayTick } from './world/sea.js';
 import { RING, buildCarrier, carrierTick, hitCarrier } from './world/carrier.js';
+import { vortexTick } from './effects/vortex.js';
 import { setMap, worlds } from './game/maps.js';
 import { buildTerrain, rings } from './world/ground.js';
 import { craft } from './aircraft/parts.js';
 import { sails } from './aircraft/sirocco.js';
 import { jet, noz } from './aircraft/f35.js';
-import { Q, kind, setKind } from './aircraft/data.js';
+import { KIND, Q, kind, setKind } from './aircraft/data.js';
 import { flareTick, popFlares } from './effects/flares.js';
 import { mix } from './core/sound.js';
 import { WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
@@ -122,6 +122,7 @@ function advance(dt) {
     carrierTick();
   } else dredgeTick(dt);
   sandTick(dt);
+  vortexTick(dt);
   mix();
 }
 function frame(t) {
@@ -180,7 +181,7 @@ async function boot(d) {
     S.q.fromArray(s.q);
     S.pow = s.pow;
     t = s.t;
-    setKind(s.k);
+    setKind(KIND[s.k] ? s.k : kind);
     s.f.forEach((f, i) => masts[i] && (masts[i].found = f));
     if (s.st) Object.assign(ST, s.st);
     S.p.y = max(S.p.y, gAt(S.p.x, S.p.z) + (S.landed ? 0 : 60));
@@ -230,7 +231,6 @@ async function boot(d) {
     bigU,
     bigA,
     seaAt,
-    reef,
     hitCarrier,
     RING,
     craft,

@@ -7,13 +7,13 @@ import { U } from '../core/renderer.js';
 const W = (2 * PI) / P;
 /* Swell: whole waves across the map (so it repeats without a seam), then height in metres. */
 export const SWELL = [
-  [34, 14, 2.4],
-  [41, -9, 1.7],
-  [75, 40, 1.0],
-  [62, -70, 0.8],
-  [150, 61, 0.45],
-  [190, -120, 0.3],
-].map(([m, n, a]) => ({ kx: m * W, kz: n * W, a, w: sqrt(9.81 * W * Math.hypot(m, n)) }));
+  [34, 14, 0.12],
+  [41, -9, 0.09],
+  [75, 40, 0.07],
+  [62, -70, 0.06],
+  [150, 61, 0.04],
+  [190, -120, 0.03],
+].map(([m, n, a]) => ({ kx: m * W, kz: n * W, a, w: sqrt(9.81 * 1.5) * W * Math.hypot(m, n) }));
 /* The great wave: a single ridge that circles the world. A solitary wave moves at about sqrt(g * (depth + height)). */
 export const BIG = { v: 75, x0: 0, front: 330, back: 900 };
 const uSw = { value: new Float32Array(24) },

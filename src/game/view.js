@@ -24,6 +24,7 @@ import {
 import { I, S, ST, WIND, look, state } from '../core/state.js';
 import { CELL, H, N, SH, at, city, gAt, masts, slope, station, wet, wrap } from '../world/terrain.js';
 import { U, cam } from '../core/renderer.js';
+import { bigH } from '../world/waves.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { strip } from '../world/runway.js';
 import { rings } from '../world/ground.js';
@@ -31,7 +32,6 @@ import { NAV, craft, pilots, sunL } from '../aircraft/parts.js';
 import { GH, HC, HS, NC, NR, NS, body2, canP, fins, rams, sail, sails, tur } from '../aircraft/sirocco.js';
 import { fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
 import { jet4 } from '../aircraft/f22.js';
-import { hal, mDrive, mLift } from '../aircraft/halberd.js';
 import { Q, cock, dashT, dg, sideC, sideT } from '../aircraft/data.js';
 import { DN, SN, dA, dGeo, dMat, dP, dV, sGeo, sMat, sO, sP } from '../effects/dust.js';
 import { WP, armsHud } from './weapons.js';
@@ -59,7 +59,7 @@ export function pose(dt) {
     l.visible = S.gear > 0.04;
     l.position.y = -0.45 - S.cy;
   });
-  Q.grav ? poseHalberd(dt) : Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : poseSirocco(dt);
+  Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : poseSirocco(dt);
   Q.body.position.y += S.cy;
   for (const n of NAV) {
     const t = U.uTime.value % 1.4,
@@ -112,33 +112,6 @@ export function pose(dt) {
   dGeo.attributes.position.needsUpdate = dGeo.attributes.aA.needsUpdate = true;
 }
 let js = { p: 0, r: 0, y: 0 };
-function poseHalberd(dt) {
-  const c = S.ctl,
-    k = 1 - exp(-dt * 12),
-    T = U.uTime.value,
-    ro = (g, x) => g.quaternion.setFromAxisAngle(g.ax, x),
-    h = ss(0, 0.6, S.hm);
-  js.p = lerp(js.p, clamp(c.x * 1.1 + I.pitch * 0.2, -0.5, 0.5), k);
-  js.r = lerp(js.r, clamp(-c.z * 0.28, -0.4, 0.4), k);
-  js.y = lerp(js.y, clamp(-c.y * 0.8 + I.yaw * 0.25, -0.4, 0.4), k);
-  hal.fl.forEach(([f, q]) => ro(f, 0.4 * h - js.r * q * 0.9 - S.brake * 0.6));
-  hal.can.forEach(([f, q]) => (f.rotation.x = js.p * 0.7 - S.brake * 0.4 + 0.2 * h));
-  hal.tail.forEach(([f, q]) => {
-    f.rotation.x = js.p * -0.6 - js.r * q * 0.35 - 0.1 * h;
-    f.rotation.y = q * (0.12 * S.brake - 0.1 * ss(200, 330, S.ias)) + js.y * 0.25; // the tail closes at high speed
-  });
-  hal.bay.forEach(([d, q]) => (d.rotation.z = q * 1.45 * WP.door));
-  // plates glow with lift: full in a hover, a trace in cruise
-  const l =
-    (0.12 + 0.88 * S.hm * min(1.2, S.eff * 1.3)) *
-    (0.92 + 0.08 * sin(T * 23)) *
-    (S.landed && S.eff < 0.1 ? 0.25 : 1);
-  mLift.color.setRGB(2.6 * l, 0.75 * l, 5.2 * l);
-  const e = S.hm > 0.6 ? 0.25 : S.eff;
-  mDrive.color.setRGB(0.3 + 2.6 * e, 0.05 + 0.9 * e * e, 0.5 + 4.4 * e);
-  hal.pl.forEach((p) => p.set(max(S.ab, (S.landed ? 0 : 0.3) * ss(0.2, 0.9, S.eff) * (1 - S.hm))));
-  Q.body.position.y = 0;
-}
 function poseF22(dt) {
   const c = S.ctl,
     k = 1 - exp(-dt * 12),
@@ -305,6 +278,10 @@ export function camera(dt) {
       look.y *= d;
     }
   }
+  // load on the pilot: smoothed g, and a grey edge of vision after a few seconds of hard turning
+  S.gs = lerp(S.gs ?? 1, clamp(S.g, -3, 10), 1 - exp(-dt * 7));
+  S.gl = clamp((S.gl || 0) + (Q.jet && S.gs > 6 ? (S.gs - 5.6) * 0.09 : -0.4) * dt);
+  $('grey').style.opacity = state.playing ? (S.gl * (state.view == 1 ? 0.85 : 0.4)).toFixed(2) : 0;
   const T = U.uTime.value,
     sh = calm
       ? 0
@@ -340,6 +317,17 @@ export function camera(dt) {
       .applyQuaternion(S.q)
       .add(S.p);
     cam.position.y += Q.body.position.y * 0.35;
+    // the pilot's head sinks and leans under load
+    if (Q.jet && !calm)
+      cam.position.add(
+        tv
+          .set(
+            clamp(S.w.z * 0.02, -0.05, 0.05),
+            -0.011 * clamp(S.gs - 1, -2, 8),
+            0.006 * clamp(S.gs - 1, 0, 8),
+          )
+          .applyQuaternion(S.q),
+      );
     cam.quaternion.copy(S.q).multiply(dq.setFromEuler(eul.set(-look.y * 0.9 - 0.06, look.x, 0, 'YXZ')));
     fov = 74;
     cp.copy(cam.position);
@@ -523,6 +511,15 @@ export function drawHud(dt) {
     g.textAlign = x > w - 120 ? 'right' : x < 120 ? 'left' : 'center';
     g.fillText(B.m.name + '  ' + (bd / 1000).toFixed(1) + ' km', x, y - 22);
   }
+  if (Q.jet && !S.landed) {
+    g.textAlign = 'center';
+    g.fillStyle = '#fff6ea';
+    g.fillText(
+      `M ${(S.mach || 0).toFixed(2)}    ${S.gs.toFixed(1)} g    α ${Math.round(S.alpha * 57.3 * (1 - S.hm))}°`,
+      cx,
+      h - 50,
+    );
+  }
   if (S.stall > 0.5) {
     g.textAlign = 'center';
     g.fillStyle = '#fff6ea';
@@ -544,6 +541,17 @@ export function drawHud(dt) {
 function approachHud(g, cx, h, pr) {
   // squares along a 3.5 degree path to the near end of the runway
   if (S.landed || S.mode != 1) return;
+  if (S.wl) {
+    g.textAlign = 'center';
+    g.fillStyle = '#a9f3e8';
+    g.fillText(
+      S.ias > VREF + 20 && S.agl < 60 ? 'Slowing down' : 'Water landing: wings level, hands off',
+      cx,
+      h * 0.8,
+    );
+    g.fillStyle = '#fff6ea';
+    return;
+  }
   const e = strip(),
     X = wrap(S.p.x - e.x),
     Z = wrap(S.p.z - e.z),
@@ -589,7 +597,7 @@ function hoverHud(g, cx, h) {
     l = hypot(vf, vr),
     k = (min(1, 12 / max(l, 0.01)) * R) / 12,
     sl = onPad() ? 0 : hypot(...slope(S.p.x, S.p.z)),
-    sea = wet(S.p.x, S.p.z) && !onPad(),
+    sea = (state.sea ? bigH(S.p.x, S.p.z) > 3 : wet(S.p.x, S.p.z)) && !onPad(),
     ok = !sea && sl < 0.5;
   g.strokeStyle = g.fillStyle = '#fff6ea';
   g.beginPath();
@@ -623,7 +631,7 @@ function hoverHud(g, cx, h) {
           : S.mode == 2
             ? 'Leaving landing mode'
             : S.hm < 0.98 && Q.jet
-              ? (Q.grav ? 'Charging lift plates ' : 'Opening lift fan ') + Math.round(S.hm * 100) + '%'
+              ? 'Opening lift fan ' + Math.round(S.hm * 100) + '%'
               : 'Clear to land',
     cx,
     y + R + 18,
@@ -782,9 +790,7 @@ function panorama(hd) {
     g.fillRect(x, y, w, 34);
     T(l, x + w / 2, y + 25, 21, on ? '#fff' : '#5d8572', 'center');
   };
-  Q.ctol
-    ? tg(718, 234, 140, 'Approach', S.mode == 1)
-    : tg(718, 234, 140, Q.grav ? 'Lift plates' : 'Lift fan', S.hm > 0.9);
+  Q.ctol ? tg(718, 234, 140, 'Approach', S.mode == 1) : tg(718, 234, 140, 'Lift fan', S.hm > 0.9);
   tg(868, 234, 140, 'Gear down', S.gear > 0.9);
   tg(718, 274, 140, 'Afterburner', S.ab > 0.1);
   tg(868, 274, 140, 'Speed brake', S.brake > 0.2);

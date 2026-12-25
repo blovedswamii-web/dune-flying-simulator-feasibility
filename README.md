@@ -1,6 +1,6 @@
 # Saltwind
 
-A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-35B, an F-22A or a space-age fighter over two original planets: Tevaar, a desert, and Orrin, an ocean with one enormous wave.
+A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-35B or an F-22A over two original planets: Tevaar, a desert, and Orrin, an ocean with one enormous wave.
 
 ![The Sirocco flies through a gate of Meridane](docs/city.jpg)
 
@@ -11,6 +11,10 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 | Vael, the floating carrier on Orrin | The F-22A with its afterburner |
 |---|---|
 | ![Vael above the sea](docs/vael.jpg) | ![The F-22A with its afterburner lit](docs/f22.jpg) |
+
+| The F-22A on the shallow sea of Orrin | A hard turn over the dunes |
+|---|---|
+| ![The F-22A standing in shallow water](docs/water.jpg) | ![The F-22A in a hard turn](docs/turn.jpg) |
 
 ## Run it
 
@@ -42,8 +46,8 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Meridane:** a walled city that you can fly through and land in.
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
-- **Orrin:** a sea with basalt reefs, a huge close moon, and Vael: a broken stone ring that floats 1,000 m above the sea, with a landing blade through its centre. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Vael is high enough to be safe from it.
-- **Aircraft:** the Sirocco, an ornithopter with sail wings; an F-35B with a lift fan and a turning nozzle; an F-22A with flat vectoring nozzles, which needs a runway; and the Halberd, an original fighter with forward-swept wings that hovers on lift plates.
+- **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a broken stone ring that floats 1,000 m above the sea, with a landing blade through its centre. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
+- **Aircraft:** the Sirocco, an ornithopter with sail wings; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 
@@ -72,6 +76,10 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 
 **To land the F-22A:** it cannot hover. Fly toward the end of the runway, push G, and follow the squares. The throttle and the final flare are automatic. Hold ↑ for a take-off run.
 
+**To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other two aircraft hover, then hold ↓. Leave before the great wave arrives.
+
+**How the jets fly:** they hold the bank angle when you release the keys. W and S command g. Below about 500 km/h, hold S for a high angle of attack: up to about 60° in the F-22A and 50° in the F-35B. Air density, thrust and wave drag change with height and Mach number.
+
 The flight assist climbs over high ground and the great wave, but it does not avoid buildings.
 
 ## Files
@@ -82,7 +90,7 @@ The flight assist climbs over high ground and the great wave, but it does not av
 | `src/main.js` | Start-up and main loop |
 | `src/core/` | Shared state, renderer, final image, sound |
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
-| `src/aircraft/` | The Sirocco, the F-35B, the F-22A, the Halberd and their flight data |
+| `src/aircraft/` | The Sirocco, the F-35B, the F-22A and their flight data |
 | `src/game/` | Flight model, weapons, input, camera and display |
 | `src/effects/` | Dust, sand and flares |
 | `tests/` | Automatic flight checks and pictures |
@@ -115,4 +123,4 @@ Flight, landing, storm and weapon checks pass in a simulated browser. Frame rate
 
 ## Credits
 
-Saltwind is an independent project. Its worlds, city, machines, the carrier Vael, the Sirocco and the Halberd are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines, the carrier Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

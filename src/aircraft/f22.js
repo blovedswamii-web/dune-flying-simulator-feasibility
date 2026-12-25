@@ -181,7 +181,8 @@ const paintT = canv(3072, 2048, (g) => {
     g.fillRect(q() * 3072, q() * 2048, 60 + q() * 340, 2 + q() * 9);
   }
 });
-const mSkin = mat(0xd4d6d8, 0.5, 0.42, {
+const mDuct = mat(0x7d8283, 0.7, 0.05, { side: THREE.DoubleSide }),
+  mSkin = mat(0xc4c8cb, 0.6, 0.2, {
     map: paintT,
     bumpMap: paintT,
     bumpScale: 0.6,
@@ -335,11 +336,20 @@ for (const q of [-1, 1]) {
       rake(-3.5, inn, q),
       flat(
         -1.2,
-        inn.map(([x, y]) => [x * 0.96, y * 0.9]),
+        inn.map(([x, y]) => [1.38 + (x - 1.1) * 0.62, y * 0.86]),
+      ),
+    ],
+    mDuct,
+  );
+  prism(
+    [
+      flat(
+        -1.2,
+        inn.map(([x, y]) => [1.38 + (x - 1.1) * 0.62, y * 0.86]),
       ),
       flat(
         0.6,
-        inn.map(([x, y]) => [0.8 + x * 0.3, y * 0.5 + 0.1]),
+        inn.map(([x, y]) => [1.42 + (x - 1.1) * 0.5, y * 0.7]),
       ),
     ],
     mBlack,
@@ -660,14 +670,15 @@ export const legs4 = [
     -5.72,
     -0.5,
   );
+  glass4.add(hg); // hidden with the canopy in the cockpit view, where the display is drawn on the screen
   hg.castShadow = false;
   hg.renderOrder = 19;
   for (const q of [-1, 1]) {
-    tube(body4, V3(q * 0.15, 0.86, -5.75), V3(q * 0.15, 1.08, -5.66), 0.012, rib);
+    tube(glass4, V3(q * 0.15, 0.86, -5.75), V3(q * 0.15, 1.08, -5.66), 0.012, rib);
     add(body4, new THREE.BoxGeometry(0.16, 0.08, 1.3), rib, q * 0.44, 0.63, -4.95);
     tube(body4, V3(q * 0.12, 0.6, -4.42), V3(q * 0.12, 1.24, -4.2), 0.02, mSteel);
     // engine face deep in the intake: hub and blades catch the light
-    const f = piv(q * 1.32, -0.02, -0.55);
+    const f = piv(q * 1.55, -0.03, -0.75);
     const hub = add(f, new THREE.ConeGeometry(0.13, 0.3, 16), mSteel, 0, 0, -0.12, -PI / 2);
     hub.castShadow = false;
     for (let k = 0; k < 18; k++) {
@@ -684,6 +695,7 @@ export const legs4 = [
       );
       b.rotateY(0.6);
     }
+    f.scale.setScalar(0.72);
     jet4.fan.push(f);
     // side weapon bay in the wall of the duct: two doors, hinged at the top and at the bottom
     const A = [

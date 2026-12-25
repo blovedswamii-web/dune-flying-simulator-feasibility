@@ -189,6 +189,13 @@ input {
   height: 20px;
   accent-color: var(--teal);
 }
+#grey {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 18%, #000 78%);
+  opacity: 0;
+  pointer-events: none;
+}
 #fade {
   position: fixed;
   inset: 0;

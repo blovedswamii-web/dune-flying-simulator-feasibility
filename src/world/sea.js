@@ -1,10 +1,8 @@
-/* Orrin: the sea surface, the basalt reef and the spray */
+/* Orrin: one shallow sea over sand banks, and the spray of the great wave */
 import * as THREE from 'three';
-import { PI, cos, floor, hypot, rnd, sin, sqrt, ss } from '../core/util.js';
+import { rnd } from '../core/util.js';
 import { S, state } from '../core/state.js';
-import { P, station, wrap } from './terrain.js';
 import { COMMON, U, cam, scene } from '../core/renderer.js';
-import { inst, merge, objMat, paint } from '../core/meshes.js';
 import { rings } from './ground.js';
 import { SEA_GLSL, bigA, bigU, seaAt, seaU } from './waves.js';
 import { CN, cP, cV } from '../effects/sand.js';
@@ -18,34 +16,52 @@ const frag =
   COMMON +
   SEA_GLSL +
   `uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;
-void main(){vec2 p=vW.xz;float D=length(vW-uCam),u;vec3 V=(uCam-vW)/D,B=big(p,u);vec2 s=B.yz;float sw=0.;
+float lodP;vec3 nl(vec2 p,float s){return textureLod(uNoise,p/s,max(lodP-log2(s),0.)).rgb;} // for use inside branches
+void main(){vec2 p=vW.xz;float D=length(vW-uCam),u;lodP=8.+log2(max(.5*(length(dFdx(p))+length(dFdy(p))),1e-4));vec3 V=(uCam-vW)/D,B=big(p,u);vec2 s=B.yz;float sw=0.;
  for(int i=0;i<6;i++){vec4 w=uSw[i];float l=6.2832/length(w.xy),a=dot(w.xy,p)-w.w,f=1.-smoothstep(l*22.,l*60.,D);s+=w.xy*w.z*cos(a)*f;sw+=w.z*sin(a)*f;}
- float T=uTime,wall=smoothstep(.12,.8,length(B.yz)),nf=1./(1.+D*.0011);
- vec2 r=(nz(p+T*vec2(5.,2.),210.).rg-.5)*.17+(nz(p-T*vec2(1.2,2.6),61.).gr-.5)*.2*nf+(nz(p+T*vec2(1.7,.8),17.).rg-.5)*.19*nf+(nz(p-T*vec2(.4,.9),5.).gr-.5)*.14*nf*nf;
+ float T=uTime,wall=smoothstep(.12,.8,length(B.yz));
+ // wavelets from 32 m down to 12 cm. Small ones fade with distance and turn into a wider sun glint
+ vec2 r=(nz(p+T*vec2(3.,1.2),256.).rg-.5)*.035+(nz(p-T*vec2(.9,1.6),64.).gr-.5)*.07+(nz(p+T*vec2(1.1,.5),16.).rg-.5)*.13+(nz(p.yx-T*vec2(.35,.6),8.).gr-.5)*.12;
+ if(D<500.)r+=(nl(p+T*vec2(.3,-.22),2.).rg-.5)*.15+(nl(p-T*vec2(.12,.2),1.).gr-.5)*.10;
+ r*=.75+.6*nz(p+T*vec2(4.,1.7),1024.).g; // gusts
  vec3 n=normalize(vec3(-s.x-r.x,1.,-s.y-r.y)),n0=normalize(vec3(-B.y,1.,-B.z));
  float lit=stormSh(vW);vec4 mc=uMaskM*vec4(vW,1.);vec2 mu=mc.xy*.5+.5;if(all(greaterThan(mu,vec2(0.)))&&all(lessThan(mu,vec2(1.))))lit*=1.-textureLod(uMask,mu,uMaskL).r*.6;
  if(abs(u)<3600.&&D<14000.){float k=1.,s0=1./cosh(clamp(u/(u>0.?330.:900.),-20.,20.)),A=B.x/max(s0*s0,1e-4);if(A<700.)for(int i=1;i<7;i++){float t=float(i*i)*46.,v=u+uSun.x*t,c=1./cosh(clamp(v/(v>0.?330.:900.),-20.,20.));k=min(k,1.-smoothstep(-14.,22.,A*c*c-vW.y-uSun.y*t));}lit*=mix(.06,1.,k);}
  float rd=clamp(B.x/420.,0.,1.);
  vec3 E=(uSunE*lit*max(uSun.y*.8+.2,0.)+amb(vec3(0.,1.,0.))*3.14)/3.14;
- vec3 body=mix(vec3(.005,.026,.036),vec3(.012,.062,.070),smoothstep(-5.,7.,sw)*.6);
+ // the bed: sand banks under clear, shallow water, seen through the bent surface
+ vec2 pr=vec2(3.*p.x+p.y,3.*p.y-p.x);float bank=textureLod(uNoise,pr/16384.,2.).r*.5+textureLod(uNoise,(pr+(textureLod(uNoise,p/2048.,2.).rg-.5)*1400.)/4096.,2.).g*.38+nz(p,1024.).r*.12;
+ float dep=mix(1.1,4.2,smoothstep(.34,.66,bank))+max(B.x-.3,0.);
+ vec3 rf=refract(-V,n,.75);float iy=1./max(-rf.y,.3);vec2 q=p+rf.xz*iy*min(dep,6.);float bf=1.-smoothstep(5.,11.,dep);
+ float L=dep*(iy+1./sqrt(1.-(1.-uSun.y*uSun.y)*.5625));
+ vec3 bs=vec3(.60,.525,.395)*(.80+.22*nz(q,64.).r+.14*nz(q,8.).g+.12*nz(q,1024.).b);
+ float bw=dot(vec2(12300.,4100.),fwidth(p))/P,ca=0.;
+ if(bw<.45&&dep<12.){float bx=fract(dot(q,vec2(12300.,4100.))/P+(textureLod(uNoise,q/32.,2.5).r-.5)*1.6+(textureLod(uNoise,q/128.,2.5).g-.5)*3.);
+  bs*=1.+.26*(smoothstep(0.,.6,bx)*(1.-smoothstep(.7,1.,bx))-.45)*(1.-smoothstep(.12,.45,bw));}
+ // caustics: light drawn into a moving net on the bed
+ if(D<420.&&dep<12.){float c1=1.-abs(nl(q+T*vec2(.35,.2),16.).r*2.-1.)*2.6,c2=1.-abs(nl(q.yx-T*vec2(.22,.3),16.).g*2.-1.)*2.6,c3=1.-abs(nl(q-T*vec2(.3,-.1),8.).r*2.-1.)*2.6;
+  ca=pow(clamp(max(max(c1,c2),c3*.9),0.,1.),5.)*(1.-smoothstep(40.,420.,D));}
+ vec3 ext=vec3(.31,.085,.062),sc=vec3(.010,.088,.118);
+ vec3 body=(bs*mix(1.,.8+1.0*ca,lit*smoothstep(.1,.4,uSun.y))*exp(-L*ext)*bf+sc*(1.-exp(-L*.16))*mix(1.,.42,smoothstep(6.,60.,dep)))*.44;
  float thin=smoothstep(.55,1.,rd)*smoothstep(900.,0.,abs(u)),bl=pow(max(dot(-V,uSun),0.),3.);
  body+=vec3(.03,.20,.17)*(thin*.55+wall*rd*.18);
  float F=.02+.98*pow(1.-max(dot(n,V),0.),5.);F*=mix(1.,.72,smoothstep(500.,9000.,D));vec3 R=reflect(-V,n);R.y=abs(R.y)+.015;
- float sp=pow(max(dot(n,normalize(V+uSun)),0.),mix(700.,120.,smoothstep(0.,4500.,D)));
- vec3 c=mix(body*E*1.6,skyL(normalize(R),1.5),F)+uSunE*lit*(sp*(F*7.+.2)+vec3(.01,.06,.05)*thin*bl);
+ float sp=pow(max(dot(n,normalize(V+uSun)),0.),mix(1100.,90.,smoothstep(0.,2600.,D)));
+ vec3 c=mix(body*E*1.6,skyL(normalize(R),1.5),F)+uSunE*lit*(sp*(F*6.+mix(.25,.05,smoothstep(0.,2600.,D)))+vec3(.01,.06,.05)*thin*bl);
  // foam: old streaks along the wind, breaking swell, and the torn face and crest of the great wave
- float f1=nz(p+vec2(T*3.,0.),420.).r,f2=nz(p-vec2(T*1.2,T),53.).g,f3=nz(p,11.).b;
- float lace=smoothstep(.56,.8,f1*.62+f2*.42+f3*.1)*smoothstep(.45,.62,f1),cap=smoothstep(2.6,5.4,sw+(f2-.5)*4.5)*smoothstep(.42,.66,f2);
- vec2 fall=vec2((u+T*30.)/900.,p.y/170.);float t1=texture2D(uNoise,fall).r,t2=texture2D(uNoise,fall*vec2(2.3,3.7)+.37).g,t3=nz(p+vec2(-T*55.,0.),23.).r;
+ if(abs(u)<2600.){
+ float f1=nl(p+vec2(T*3.,0.),420.).r,f2=nl(p-vec2(T*1.2,T),53.).g,f3=nl(p,11.).b;
+ float lace=smoothstep(.56,.8,f1*.62+f2*.42+f3*.1)*smoothstep(.45,.62,f1);
+ vec2 fall=vec2((u+T*30.)/900.,p.y/170.);float t1=textureLod(uNoise,fall,max(lodP-8.,0.)).r,t2=textureLod(uNoise,fall*vec2(2.3,3.7)+.37,max(lodP-6.4,0.)).g,t3=nl(p+vec2(-T*55.,0.),23.).r;
  float veins=smoothstep(.45,.74,t1*.55+t2*.5+t3*.12),face=smoothstep(0.,120.,u)*wall*smoothstep(.10,.5,rd);
  float lip=smoothstep(130.,10.,abs(u-35.)+(t2-.5)*120.+(t3-.5)*60.)*smoothstep(90.,230.,B.x),toe=smoothstep(170.,0.,abs(u-690.)+(t2-.5)*260.)*smoothstep(.3,.7,t3+t1*.4)*smoothstep(100.,250.,400.*step(.05,rd));
  float back=smoothstep(-1500.,-60.,u)*step(u,0.)*smoothstep(80.,260.,B.x+120.)*.6;
- float foam=clamp(lace*.16+cap*.6+veins*face*.85+lip*.95+lace*back*.7+toe*.5*step(0.,u),0.,1.);foam*=mix(1.,.75,smoothstep(3000.,14000.,D));
+ float foam=clamp(veins*face*.85+lip*.95+lace*back*.7+toe*.5*step(0.,u),0.,1.);foam*=mix(1.,.75,smoothstep(3000.,14000.,D));
  float nl=max(dot(normalize(mix(n0,n,.6)),uSun),0.);
  c=mix(c,vec3(.74,.80,.80)*(uSunE*lit*(nl*.85+.1)+amb(n)*3.14*.9)/3.14*(.7+.4*f3),foam);
+ }
  gl_FragColor=vec4(fogIt(c,vW),1.);}`;
 const sheets = [];
-export const reef = []; // solids of the sea world
 export function buildSea() {
   for (const b of rings) {
     const m = new THREE.Mesh(
@@ -61,44 +77,7 @@ export function buildSea() {
     scene.add(m);
     sheets.push(m);
   }
-  // basalt: clusters of six-sided columns. The arc by the deck is the reef that breaks the great wave
-  let sd = 77;
-  const q = () => ((sd = (sd * 16807) % 2147483647) - 1) / 2147483646,
-    cols = [],
-    cluster = (cx, cz, n, H, r) => {
-      for (let k = 0; k < n; k++) {
-        const a = k * 2.4,
-          R = sqrt(k) * r * 1.62,
-          f = 1 - (k / n) ** 0.8,
-          h = H * (0.16 + 0.84 * f) * (0.75 + 0.5 * q());
-        cols.push({ x: cx + cos(a) * R, z: cz + sin(a) * R, y: h, s: 1, a: 0, r });
-      }
-      const w = sqrt(n) * r * 1.62;
-      reef.push(
-        { x: cx, z: cz, y: H * 0.95, r: w * 0.42, m: 'You hit the basalt' },
-        { x: cx, z: cz, y: H * 0.42, r: w * 0.9, m: 'You hit the basalt' },
-      );
-    };
-  for (let k = 0; k < 34; k++) {
-    const x = q() * P,
-      z = q() * P;
-    if (hypot(wrap(x - station.x), wrap(z - station.z)) < 900) continue;
-    cluster(x, z, 14 + ((q() * 50) | 0), 70 + q() ** 2 * 330, 9 + q() * 9);
-  }
-  const L = new Map();
-  for (const c of cols) {
-    const key = Math.round(c.r / 2);
-    (L.get(key) || L.set(key, []).get(key)).push(c);
-  }
-  const out = [];
-  for (const [r, l] of L) {
-    const g = new THREE.CylinderGeometry(r * 1.9, r * 2, 460, 6);
-    g.translate(0, -230, 0);
-    const cap = new THREE.CylinderGeometry(r * 1.86, r * 1.9, 0.6, 6);
-    cap.translate(0, 0.2, 0);
-    out.push(inst(merge([paint(g, 0.055, 0.058, 0.066), paint(cap, 0.2, 0.22, 0.2)]), objMat(0), l));
-  }
-  return [...sheets, ...out];
+  return sheets;
 }
 /* Spray torn from the crest, near the camera only */
 export function sprayTick(dt) {

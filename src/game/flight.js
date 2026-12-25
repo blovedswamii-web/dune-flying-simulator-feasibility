@@ -36,13 +36,12 @@ import {
   solids,
   station,
   towns,
-  wet as isWet,
+  wet as brine,
   wrap,
 } from '../world/terrain.js';
 import { U } from '../core/renderer.js';
 import { BIG, bigA, bigH, bigU } from '../world/waves.js';
 import { onStrip, strip } from '../world/runway.js';
-import { reef } from '../world/sea.js';
 import { hitCarrier } from '../world/carrier.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
@@ -51,6 +50,8 @@ import { FN, fP } from '../effects/flares.js';
 import { ping, thump } from '../core/sound.js';
 import { shiftWorld } from '../effects/sand.js';
 
+/* Dry ground, brine, or Orrin's shallow sea, which is deep only under the great wave */
+const isWet = (x, z) => (state.sea ? bigH(x, z) > 3 : brine(x, z));
 export const G = 9.81,
   VREF = 74; // approach speed of a runway aircraft, m/s
 export function spawn() {
@@ -78,8 +79,13 @@ export const landMode = () => {
   if (Q.ctol) {
     if (S.landed) return say('Hold ↑ for a runway take-off');
     S.mode = S.mode ? 0 : 1;
+    S.wl = S.mode && state.sea && S.p.y < strip().y - 120 ? 1 : 0; // below Vael: land on the water
     if (S.mode) S.ap = 0.3;
     else S.pow = Q.cr + 0.2;
+    if (S.wl) {
+      S.hold = -clamp((S.p.y - 40) / 5000, 0.03, 0.1);
+      return say('Water landing: it descends by itself. Keep the wings level');
+    }
     return say(S.mode ? 'Approach mode: follow the squares to the runway' : 'Approach mode off');
   }
   if (S.mode == 1) {
@@ -136,6 +142,7 @@ export function step(dt, I) {
       cp.copy(S.p);
       say('Towed to the start of the runway. Take-off');
     } else say('Take-off. Steer with Q and E');
+    S.wl = 0;
   }
   if (S.landed && S.mode == 0 && S.vc > 0) S.mode = 1;
   if (Q.jet && !Q.ctol && A && !S.mode && !S.landed && V < 68) {
@@ -207,9 +214,17 @@ export function step(dt, I) {
     cl =
       abs(al) < st
         ? Q.c0 + 0.38 * flap + Q.ca * al
-        : (Q.c0 + 0.38 * flap + Q.ca * st * Math.sign(al)) * max(0.35, 1 - (abs(al) - st) * 2.2);
-  S.stall = ss(st - 0.04, st + 0.04, abs(al)) * ss(10, 22, V) * (1 - hm);
-  const q0 = 0.5 * 1.18 * V * V,
+        : (Q.c0 + 0.38 * flap + Q.ca * st * Math.sign(al)) *
+          max(0.35, 1 - (abs(al) - st) * (Q.jet ? 0.6 : 2.2));
+  // the jets stay under control past the stall: only buffet
+  S.stall = Q.jet
+    ? 0.4 * ss(0.26, 0.6, abs(al)) * ss(40, 90, V) * (1 - hm)
+    : ss(st - 0.04, st + 0.04, abs(al)) * ss(10, 22, V) * (1 - hm);
+  // thin air at height: less lift, less drag, less thrust. Mach number sets the wave drag
+  const rho = Q.jet ? 1.225 * exp(-max(S.p.y, 0) / 9000) : 1.18,
+    M = V / (340 - 0.004 * clamp(S.p.y, 0, 11000)),
+    thr = Q.jet ? (rho / 1.225) ** 0.75 * (1 + 0.2 * M * M) : 1,
+    q0 = 0.5 * rho * V * V,
     qd = q0 * AREA,
     sweep = Q.jet ? 1 : 1 - 0.3 * S.sweep,
     L = clamp(
@@ -220,13 +235,14 @@ export function step(dt, I) {
     cd =
       Q.cd0 +
       Q.k * cl * cl +
-      0.9 * max(0, abs(al) - st) +
+      (Q.jet ? 2.2 : 0.9) * max(0, abs(al) - st) +
       0.02 * S.gear +
       0.03 * flap +
       Q.hcd * hm +
       0.09 * S.brake +
-      (Q.jet ? (Q.wd || 0.042) * ss(292, 345, V) : 0),
+      (Q.jet ? Q.wd * ss(0.88, 1.08, M) * (1 - 0.72 * ss(1.1, 1.8, M)) : 0),
     drag = q0 * Q.area * (1 - 0.45 * tk) * cd;
+  S.mach = M;
   const F = V3(),
     ad = V > 0.1 ? air.clone().divideScalar(V) : V3(),
     rt = V3(1, 0, 0).applyQuaternion(S.q),
@@ -250,7 +266,7 @@ export function step(dt, I) {
   );
   const ang = Q.jet ? 0 : lerp(1.55, 0.06, fast),
     lean = !Q.jet && A ? 1 / clamp(up.y, 0.8, 1) : 1,
-    Tm = S.effC * lerp(Q.low * lean, Q.fast, fast) * (1 - tk) * (1 - hm),
+    Tm = S.effC * thr * lerp(Q.low * lean, Q.fast, fast) * (1 - tk) * (1 - hm),
     pulse = Q.jet ? 1 : 1 + 0.4 * cos(2 * S.phase) * S.amp; // a hovering stroke lifts twice per beat
   F.addScaledVector(fw, Tm * cos(ang) * pulse).addScaledVector(up, Tm * sin(ang) * pulse);
   if (A && !S.landed) {
@@ -335,12 +351,18 @@ export function step(dt, I) {
         ? I.pitch * min(Q.ctol ? 0.75 : 0.5, ((Q.gmax - 0.6) * G) / max(V, 60))
         : I.pitch * min(0.35, (2.6 * G) / max(V, 60))
       : I.pitch * lerp(0.8, 1.15, fast) * Q.rate,
-    wr = -I.roll * (Q.jet ? 3.3 * ss(40, 150, V) + 0.4 : 2.3 * au * Q.rate),
+    wr =
+      -I.roll *
+      (Q.jet
+        ? (Q.rr * ss(40, 150, V) + 0.4) * (1 - 0.6 * ss(0.2, 0.8, al)) * (1 - 0.3 * ss(4, 8, S.g))
+        : 2.3 * au * Q.rate),
     wy = -I.yaw * (Q.jet ? 0.16 : lerp(1.1 * Q.rate, 0.45, fast));
   wp *= soft;
   wr *= 0.4 + 0.6 * soft;
   if (A) {
-    if (abs(I.roll) < 0.05) wr -= bank * lerp(1.6, Q.lev, fast) * (abs(bank) < 1.9 ? 1 : 0);
+    // fly-by-wire: the jets hold the bank where the pilot leaves it, and settle only when almost level
+    if (abs(I.roll) < 0.05)
+      wr -= bank * lerp(1.6, Q.lev, fast) * (abs(bank) < (Q.jet && !S.mode ? 0.12 : 1.9) ? 1 : 0);
     if (fast > 0.6) {
       if (abs(I.pitch) > 0.05 || (S.hold === null && !(S.out > 0)) || cos(bank) < 0.25)
         S.hold = clamp(ga, -1.2, 1.2);
@@ -368,7 +390,14 @@ export function step(dt, I) {
       wp = lerp(wp, (I.pitch * (I.pitch < 0 ? 0.46 : 0.32) - pit) * 3.4, h);
       wr = lerp(wr, (-I.roll * 0.46 - bank) * 3.8, h);
     }
-    if (Q.ctol && S.mode == 1 && !S.landed && S.hold !== null && S.agl < 15 && abs(I.pitch) < 0.05)
+    if (
+      Q.ctol &&
+      S.mode == 1 &&
+      !S.landed &&
+      S.hold !== null &&
+      S.agl < (S.wl ? 26 : 15) &&
+      abs(I.pitch) < 0.05
+    )
       S.hold = lerp(S.hold, max(S.hold, -(1 + S.agl * 0.24) / V), 1 - exp(-dt * 5)); // flare
     if (al > Q.alim) wp -= (al - Q.alim) * 9 * fast;
     if (al < -0.13) wp -= (al + 0.13) * 7 * fast;
@@ -380,7 +409,13 @@ export function step(dt, I) {
     }
   } else wp -= S.stall * 0.6;
   wy -= be * 1.5 * fast;
-  wr += S.stall * sin(T * 7) * 0.5;
+  wr += S.stall * sin(T * 7) * (Q.jet ? 0.12 : 0.5);
+  if (Q.jet && !S.landed) {
+    // roll about the flight path, not about the nose
+    const r = wr;
+    wr = r * cos(al);
+    wy += r * sin(al) * (1 - hm);
+  }
   const wt = tv.set(lerp(wp, hx, hm), lerp(wy, hy, hm), lerp(wr, hz, hm)),
     k = 1 - exp(-dt * Q.resp),
     hv = Q.jet ? 0.35 : 1;
@@ -389,7 +424,12 @@ export function step(dt, I) {
   const rot = S.landed && Q.ctol && S.mode == 2 && V > 68;
   if (S.landed) wt.set(rot && pit < 0.19 ? 0.16 : 0, -I.yaw * (Q.ctol ? 0.3 : 0.5) * ss(0, 1, V), 0);
   S.ctl.lerp(tw.copy(wt).sub(S.w), 1 - exp(-dt * 14));
-  S.w.lerp(wt, k);
+  if (Q.jet && hm < 0.5) {
+    // each axis answers at its own speed: roll first, then pitch, then yaw
+    S.w.x = lerp(S.w.x, wt.x, 1 - exp(-dt * Q.resp));
+    S.w.z = lerp(S.w.z, wt.z, 1 - exp(-dt * Q.rollT));
+    S.w.y = lerp(S.w.y, wt.y, 1 - exp(-dt * 3.2));
+  } else S.w.lerp(wt, k);
   dq.setFromEuler(new THREE.Euler(S.w.x * dt, S.w.y * dt, S.w.z * dt, 'XYZ'));
   S.q.multiply(dq).normalize();
   S.v.addScaledVector(acc, dt);
@@ -398,6 +438,16 @@ export function step(dt, I) {
   const gy = pad(S.p.x, S.p.z),
     foot = Q.foot * S.gear + 0.9 * (1 - S.gear);
   S.agl = S.p.y - foot - gy;
+  // jet wash on the ground or the water in very low, fast flight
+  if (Q.jet && S.agl > 0 && S.agl < 16 && V > 110 && rnd() < dt * 50) kick(2);
+  if (state.sea && S.landed && !onStrip(S.p.x, S.p.z)) {
+    if (bigH(S.p.x, S.p.z) > 3) return crash('The great wave took you');
+    const h = hypot(S.v.x, S.v.z),
+      f = max(0, h - 2.5 * dt) / max(h, 0.01); // drag of the water on the wheels
+    S.v.x *= f;
+    S.v.z *= f;
+    if (h > 4 && rnd() < dt * h * 2.2) kick(0.8 + h / 45);
+  }
   if (S.agl <= 0) {
     const wet = isWet(S.p.x, S.p.z) && !onStrip(S.p.x, S.p.z),
       sl = hypot(...slope(S.p.x, S.p.z)),
@@ -410,7 +460,7 @@ export function step(dt, I) {
             ? 'You ditched in the brine'
             : bigH(S.p.x, S.p.z) > 40
               ? 'The great wave took you'
-              : 'You hit the sea'
+              : 'The water is too deep here'
           : sink > 6
             ? 'You hit the ground too hard'
             : h > Q.run
@@ -423,7 +473,15 @@ export function step(dt, I) {
       S.cv -= sink * 0.55;
       thump(sink);
       if (!S.mode || Q.ctol) S.pow = S.effC = S.mode = 0;
-      say((sink < 1.5 ? 'Soft landing, ' : 'Landed, ') + sink.toFixed(1) + ' m/s. Hold ↑ to lift off');
+      say(
+        (state.sea && !onStrip(S.p.x, S.p.z)
+          ? 'On the water, '
+          : sink < 1.5
+            ? 'Soft landing, '
+            : 'Landed, ') +
+          sink.toFixed(1) +
+          ' m/s. Hold ↑ to lift off',
+      );
       for (let i = 0; i < 40; i++) kick(3);
     }
     S.p.y = gy + foot;
@@ -433,12 +491,12 @@ export function step(dt, I) {
       fr = Q.ctol
         ? S.mode == 2
           ? 1
-          : max(0, h0 - 8 * dt) / max(h0, 0.01)
+          : max(0, h0 - (state.sea && !onStrip(S.p.x, S.p.z) ? 11 : 8) * dt) / max(h0, 0.01)
         : exp(-dt * (Q.jet && !S.mode ? 0.45 : 1.6));
     S.v.x *= fr;
     S.v.z *= fr;
     const n = V3(-sx, 1, -sz).normalize();
-    if (onPad()) n.set(0, 1, 0);
+    if (onPad() || state.sea) n.set(0, 1, 0);
     dq.setFromUnitVectors(V3(0, 1, 0).applyQuaternion(S.q), n);
     qi.identity().slerp(dq, 1 - exp(-dt * 5));
     if (!rot) S.q.premultiply(qi);
@@ -484,7 +542,7 @@ export function step(dt, I) {
       );
     }
   }
-  for (const o of state.sea ? reef : solids)
+  for (const o of state.sea ? [] : solids)
     if (
       S.p.y < o.y &&
       (o.b === undefined || S.p.y > o.b) &&
