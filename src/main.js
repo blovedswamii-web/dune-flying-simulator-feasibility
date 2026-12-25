@@ -15,8 +15,10 @@ import './world/ground.js';
 import './world/sky.js';
 import './aircraft/parts.js';
 import './aircraft/sirocco.js';
+import './effects/plume.js';
 import './aircraft/f35.js';
 import './aircraft/f22.js';
+import './aircraft/halberd.js';
 import './aircraft/data.js';
 import './effects/dust.js';
 import './effects/flares.js';
@@ -24,6 +26,7 @@ import './core/sound.js';
 import './game/weapons.js';
 import './effects/sand.js';
 import './world/sea.js';
+import './world/carrier.js';
 import './world/city.js';
 import './world/dredge.js';
 import './world/objects.js';
@@ -45,6 +48,7 @@ import { stormEdge } from './world/landing.js';
 import { BIG, bigA, bigU, seaAt, seaPhase } from './world/waves.js';
 import { buildRunways, findRunway, strip } from './world/runway.js';
 import { buildSea, reef, sprayTick } from './world/sea.js';
+import { RING, buildCarrier, carrierTick, hitCarrier } from './world/carrier.js';
 import { setMap, worlds } from './game/maps.js';
 import { buildTerrain, rings } from './world/ground.js';
 import { craft } from './aircraft/parts.js';
@@ -113,8 +117,10 @@ function advance(dt) {
   stormTick(dt);
   flareTick(dt);
   weaponTick(dt);
-  if (state.sea) sprayTick(dt);
-  else dredgeTick(dt);
+  if (state.sea) {
+    sprayTick(dt);
+    carrierTick();
+  } else dredgeTick(dt);
   sandTick(dt);
   mix();
 }
@@ -161,9 +167,9 @@ async function boot(d) {
   buildTerrain();
   buildObjects();
   findRunway(dredges);
-  const [rwy, deck] = buildRunways();
-  worlds.desert = scene.children.slice(had).filter((o) => o !== deck);
-  worlds.sea = [deck, ...buildSea()];
+  buildRunways();
+  worlds.desert = scene.children.slice(had);
+  worlds.sea = [...buildCarrier(), ...buildSea()];
   worlds.sea.forEach((o) => (o.visible = false));
   spawn();
   const s = d?.s;
@@ -225,6 +231,8 @@ async function boot(d) {
     bigA,
     seaAt,
     reef,
+    hitCarrier,
+    RING,
     craft,
     sails,
     ST,

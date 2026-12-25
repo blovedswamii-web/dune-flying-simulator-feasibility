@@ -43,6 +43,7 @@ import { U } from '../core/renderer.js';
 import { BIG, bigA, bigH, bigU } from '../world/waves.js';
 import { onStrip, strip } from '../world/runway.js';
 import { reef } from '../world/sea.js';
+import { hitCarrier } from '../world/carrier.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
 import { DN, dP, puff } from '../effects/dust.js';
@@ -57,13 +58,13 @@ export function spawn() {
   const d = V3(PL.x, 0, PL.z).normalize();
   S.p.set(station.x - d.x * 1500, 0, station.z - d.z * 1500);
   if (state.sea) {
-    // west of the deck, with the great wave behind it
+    // west of Vael, with the great wave behind
     const e = strip();
-    S.p.set(e.x - 3800, 0, e.z + 500);
+    S.p.set(e.x - 3600, 0, e.z + 420);
     d.set(1, 0, 0);
     BIG.x0 = S.p.x - 5200 - BIG.v * U.uTime.value;
   }
-  S.p.y = (state.sea ? 0 : gAt(S.p.x, S.p.z)) + (Q.jet ? 260 : 130);
+  S.p.y = state.sea ? 840 : gAt(S.p.x, S.p.z) + (Q.jet ? 260 : 130);
   S.v.copy(d).multiplyScalar(Q.v0);
   S.q.setFromEuler(eul.set(0.03, Math.atan2(-d.x, -d.z), 0));
   S.w.set(0, 0, 0);
@@ -194,9 +195,11 @@ export function step(dt, I) {
       ? auto
       : slow
         ? 0
-        : clamp(S.pow + climb * 1.5 + I.boost * (Q.jet ? 0.53 : 0.4), 0, Q.jet ? 1.53 : 1.25)) *
+        : Q.jet
+          ? lerp(clamp(S.pow + climb * 1.5, 0, 1.53), 1.53, I.boost) // boost lights the afterburner from any power
+          : clamp(S.pow + climb * 1.5 + I.boost * 0.4, 0, 1.25)) *
     (1 - 0.14 * sn);
-  S.effC = lerp(S.effC, pw, 1 - exp(-dt * Q.spool));
+  S.effC = lerp(S.effC, pw, 1 - exp(-dt * Q.spool * (Q.jet && I.boost ? 1.8 : 1)));
   S.eff = lerp(S.effC, S.th / Q.low, hm);
   S.ab = Q.jet ? ss(1.02, 1.45, S.effC) * (1 - hm) : 0;
   // air forces
@@ -449,8 +452,8 @@ export function step(dt, I) {
     }
   } else if (S.agl > 0.6) S.landed = false;
   if (state.sea && !S.landed) {
-    const y = strip().y;
-    if (onStrip(S.p.x, S.p.z, 3) && S.p.y < y - 1 && S.p.y > y - 7) return crash('You hit the deck');
+    const hit = hitCarrier(S.p.x, S.p.y, S.p.z);
+    if (hit) return crash(hit);
   }
   for (const a of state.sea ? [] : arches) {
     const x = wrap(S.p.x - a.x),

@@ -21,6 +21,7 @@ import {
   tube,
 } from './parts.js';
 import { mGlassD } from './sirocco.js';
+import { plume } from '../effects/plume.js';
 
 craft.add(body3);
 const PM = 196,
@@ -943,22 +944,7 @@ for (let k = 0; k < 12; k++)
     0,
     (k * PI) / 6 + PI / 2,
   );
-const abG = new THREE.CylinderGeometry(0.03, 0.4, 4.6, 20, 8, true);
-abG.rotateX(PI / 2);
-abG.translate(0, 0, 2.9);
-export const abM = new THREE.ShaderMaterial({
-  transparent: true,
-  depthWrite: false,
-  side: THREE.DoubleSide,
-  blending: THREE.AdditiveBlending,
-  uniforms: { a: { value: 0 }, t: U.uTime },
-  vertexShader:
-    'varying float z;void main(){z=position.z;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-  fragmentShader:
-    'uniform float a,t;varying float z;void main(){float u=(z-.6)/4.6;float d=.55+.45*sin(u*34.-t*3.);gl_FragColor=vec4(mix(vec3(1.2,1.6,4.),vec3(5.,1.7,.5),smoothstep(0.,.7,u))*d,a*(1.-u)*.75);}',
-});
-export const flame = noMask(add(noz.tip, abG, abM));
-flame.renderOrder = 17;
+export const flame = plume(noz.tip, 0, 0, 0.45, 0.5, 0.5);
 
 // GPU-9/A style centreline gun pod, and two weapon bays with doors
 add(
@@ -999,7 +985,7 @@ for (const q of [-1, 1]) {
   plate(d, a, 0.02, mJet, 0, 0, 0);
   jet.bay.push([d, q]);
 }
-const mTyre = mat(0x17181a, 0.92, 0.03),
+export const mTyre = mat(0x17181a, 0.92, 0.03),
   wheel = (g, x, y, z, r, w) => {
     const c = new THREE.TorusGeometry(r - w * 0.42, w * 0.45, 12, 30);
     c.rotateY(PI / 2);

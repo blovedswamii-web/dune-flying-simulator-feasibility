@@ -79,21 +79,10 @@ export function buildSea() {
         { x: cx, z: cz, y: H * 0.42, r: w * 0.9, m: 'You hit the basalt' },
       );
     };
-  for (let k = 0; k < 15; k++) {
-    const t = (k / 14) * 2 - 1;
-    if (Math.abs(t) < 0.12) continue;
-    cluster(
-      station.x - 1500 + 420 * t * t + q() * 90,
-      station.z + t * 1250,
-      26 + ((q() * 26) | 0),
-      60 + q() * 95,
-      10 + q() * 5,
-    );
-  }
   for (let k = 0; k < 34; k++) {
     const x = q() * P,
       z = q() * P;
-    if (hypot(wrap(x - station.x), wrap(z - station.z)) < 2600) continue;
+    if (hypot(wrap(x - station.x), wrap(z - station.z)) < 900) continue;
     cluster(x, z, 14 + ((q() * 50) | 0), 70 + q() ** 2 * 330, 9 + q() * 9);
   }
   const L = new Map();

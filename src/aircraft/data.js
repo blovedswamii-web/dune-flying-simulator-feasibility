@@ -7,6 +7,7 @@ import { add, body3, loft, mDark, mSteel, mat, tube } from './parts.js';
 import { body2, glass2, legs2 } from './sirocco.js';
 import { glass3, legs3 } from './f35.js';
 import { body4, glass4, legs4 } from './f22.js';
+import { body5, glass5, legs5 } from './halberd.js';
 
 const KIND = {
   sirocco: {
@@ -137,6 +138,50 @@ const KIND = {
     vs: 2.8,
     cam: [0, 1.28, -4.95],
   },
+  halberd: {
+    name: 'Halberd',
+    mass: 15000,
+    area: 50,
+    low: 215000,
+    fast: 165000,
+    f0: 0,
+    f1: 0,
+    rate: 1,
+    body: body5,
+    glass: glass5,
+    legs: legs5,
+    jet: true,
+    grav: true, // lift plates: hovers without a fan
+    foot: 2.2,
+    run: 92,
+    vconv: 150,
+    vout: 80,
+    tIn: 1.8,
+    tOut: 2.2,
+    cr: 0.55,
+    spool: 2.4,
+    hsp: 4.5,
+    vec: 0.8,
+    brk: 6,
+    acc: 8,
+    yr: 0.9,
+    snk: 0.16,
+    trim: 0.03,
+    c0: 0.05,
+    ca: 3.6,
+    st: 0.55,
+    cd0: 0.016,
+    k: 0.11,
+    hcd: 0.05,
+    wd: 0.024,
+    alim: 0.46,
+    gmax: 10,
+    resp: 5.5,
+    lev: 0.2,
+    v0: 190,
+    vs: 2.8,
+    cam: [0, 1.02, -4.3],
+  },
 };
 export let kind = 'sirocco',
   Q = KIND.sirocco;
@@ -221,6 +266,21 @@ cam.layers.enable(1);
 export const maskCam = new THREE.OrthographicCamera(-17, 17, 17, -17, 1, 200),
   maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 export const ARMS = {
+  halberd: {
+    gun: 360,
+    mis: 4,
+    rps: 24,
+    mv: 1200,
+    kick: 0.4,
+    muz: [
+      [-6.32, 0.36, -4.1],
+      [6.32, 0.36, -4.1],
+    ],
+    bay: [
+      [-0.9, -1.05, 0.4],
+      [0.9, -1.05, 0.4],
+    ],
+  },
   f22: {
     gun: 480,
     mis: 6,

@@ -1,7 +1,7 @@
 /* Orrin's sea: one height function, used by the physics here and by the shader below */
-import { PI, cos, exp, sin, sqrt } from '../core/util.js';
+import { PI, sin, sqrt } from '../core/util.js';
 import { state } from '../core/state.js';
-import { P, alt, station, wrap } from './terrain.js';
+import { P, alt, wrap } from './terrain.js';
 import { U } from '../core/renderer.js';
 
 const W = (2 * PI) / P;
@@ -21,8 +21,7 @@ const uSw = { value: new Float32Array(24) },
 export const seaU = { uSw, uBig };
 const crestOff = (z) => 260 * sin(W * z) + 90 * sin(3 * W * z + 1);
 export const bigA = (z) => {
-  const d = wrap(z - station.z) / 900;
-  return (400 + 70 * sin(2 * W * z + 0.6) + 35 * sin(5 * W * z)) * (1 - 0.94 * exp(-d * d));
+  return 400 + 70 * sin(2 * W * z + 0.6) + 35 * sin(5 * W * z);
 };
 /* metres from the crest: positive in front of the wave */
 export const bigU = (x, z, dt = 0) => wrap(x - BIG.x0 - BIG.v * (U.uTime.value + dt) - crestOff(z));
@@ -40,7 +39,7 @@ export const seaAt = (x, z, dt = 0) => {
 export function seaPhase() {
   const t = U.uTime.value;
   SWELL.forEach((s, i) => uSw.value.set([s.kx, s.kz, s.a, (s.w * t) % (2 * PI)], i * 4));
-  uBig.value = [(((BIG.x0 + BIG.v * t) % P) + P) % P, station.z];
+  uBig.value = [(((BIG.x0 + BIG.v * t) % P) + P) % P, 0];
 }
 export const seaOn = (on) => {
   state.sea = on;
@@ -48,7 +47,6 @@ export const seaOn = (on) => {
 };
 export const SEA_GLSL = `uniform vec4 uSw[6];uniform vec2 uBig;const float KW=${W.toFixed(12)};
 float wrp(float d){return d-${P}.*floor(d/${P}.+.5);}
-vec3 big(vec2 p,out float u){float z=p.y;u=wrp(p.x-uBig.x-260.*sin(KW*z)-90.*sin(3.*KW*z+1.));float d=wrp(z-uBig.y)/900.,g=.94*exp(-d*d),
- b=400.+70.*sin(2.*KW*z+.6)+35.*sin(5.*KW*z),A=b*(1.-g),dA=KW*(140.*cos(2.*KW*z+.6)+175.*cos(5.*KW*z))*(1.-g)+b*g*2.*d/900.;
+vec3 big(vec2 p,out float u){float z=p.y;u=wrp(p.x-uBig.x-260.*sin(KW*z)-90.*sin(3.*KW*z+1.));float A=400.+70.*sin(2.*KW*z+.6)+35.*sin(5.*KW*z),dA=KW*(140.*cos(2.*KW*z+.6)+175.*cos(5.*KW*z));
  float s=u>0.?${BIG.front}.:${BIG.back}.,c=1./cosh(clamp(u/s,-20.,20.)),e=c*c,h=A*e,dx=-2.*h*tanh(u/s)/s;
  return vec3(h,dx,dA*e-dx*KW*(260.*cos(KW*z)+270.*cos(3.*KW*z+1.)));}`;

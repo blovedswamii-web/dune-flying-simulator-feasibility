@@ -17,7 +17,8 @@ import {
   plate,
   tube,
 } from './parts.js';
-import { abM, hotM, legs3 } from './f35.js';
+import { hotM, legs3 } from './f35.js';
+import { plume } from '../effects/plume.js';
 
 export const body4 = new THREE.Group();
 craft.add(body4);
@@ -180,7 +181,12 @@ const paintT = canv(3072, 2048, (g) => {
     g.fillRect(q() * 3072, q() * 2048, 60 + q() * 340, 2 + q() * 9);
   }
 });
-const mSkin = mat(0xd4d6d8, 0.55, 0.35, { map: paintT, side: THREE.DoubleSide }),
+const mSkin = mat(0xd4d6d8, 0.5, 0.42, {
+    map: paintT,
+    bumpMap: paintT,
+    bumpScale: 0.6,
+    side: THREE.DoubleSide,
+  }),
   mEdge = mat(0x777c80, 0.42, 0.5),
   mBlack = mat(0x070809, 1, 0, { side: THREE.DoubleSide }),
   mHot = mat(0x57524c, 0.45, 0.8, { side: THREE.DoubleSide }),
@@ -255,7 +261,20 @@ glass4.castShadow = false;
 glass4.renderOrder = 20;
 pilot(body4, 0, 0.62, -4.85, 0x4c5344, 0x30343a);
 
-export const jet4 = { slat: [], flap: [], ail: [], stab: [], rud: [], noz: [], bay: [], vap: [], gd: [] };
+export const jet4 = {
+  slat: [],
+  flap: [],
+  ail: [],
+  stab: [],
+  rud: [],
+  noz: [],
+  bay: [],
+  vap: [],
+  gd: [],
+  side: [],
+  aux: [],
+  fan: [],
+};
 const hinged = (a, ca, b, cb, th) => {
   const g = piv(...a),
     d = b.map((v, i) => v - a[i]);
@@ -444,12 +463,7 @@ for (const q of [-1, 1]) {
       PI / 2,
     );
   noMask(add(body4, new THREE.PlaneGeometry(1.14, 0.46), hotM, q * 0.73, 0.11, 7.72));
-  const fg = new THREE.CylinderGeometry(0.03, 0.4, 4.6, 20, 8, true);
-  fg.rotateX(PI / 2);
-  fg.translate(0, 0, 2.9);
-  fg.scale(1.25, 0.55, 1);
-  N.fl = noMask(add(piv(q * 0.73, 0.11, 7.9), fg, abM));
-  N.fl.renderOrder = 17;
+  N.fl = plume(piv(q * 0.73, 0.11, 7.9), 0, 0, 0, 0.52, 0.2, { boxy: 1 });
   jet4.noz.push(N);
   // main weapon bay door, and gear doors
   const bay = [
@@ -583,6 +597,256 @@ export const legs4 = [
   body4.add(g);
   return g;
 });
+/* Small parts */
+{
+  const m = mat(0x8b9092, 0.45, 0.45),
+    rib = mat(0x3a3e42, 0.5, 0.5),
+    formation = new THREE.MeshBasicMaterial({ color: new THREE.Color(0.5, 0.95, 0.42) }),
+    red = mat(0x8d2a20, 0.6, 0.1);
+  // saw-tooth strips where the big panels meet
+  const saw = (par, z, w, y, up, n = 9, c = m) => {
+    const pts = [];
+    for (let k = 0; k <= n; k++) pts.push([-w + (2 * w * k) / n, z + (k % 2 ? 0.13 : 0)]);
+    for (let k = n; k >= 0; k--) pts.push([-w + (2 * w * k) / n, z + 0.045 + (k % 2 ? 0.13 : 0)]);
+    plate(par, pts, 0.012, c, 0, y, 0, up);
+  };
+  saw(body4, 6.55, 0.62, 0.71, 0.1, 9);
+  saw(body4, -0.55, 0.52, 1.19, 0, 7);
+  saw(body4, 2.6, 0.55, 1.085, 0.05, 7);
+  saw(body4, -1.62, 0.7, -0.8, 0, 9);
+  saw(body4, 2.75, 0.7, -0.79, 0, 9);
+  // canopy sill with teeth at each end, and the frame bow inside the glass
+  for (const q of [-1, 1]) {
+    const c = [];
+    for (const [z, x, y] of [
+      [-7.3, 0.08, 0.44],
+      [-6.8, 0.38, 0.48],
+      [-5.9, 0.575, 0.56],
+      [-4.9, 0.615, 0.66],
+      [-3.9, 0.565, 0.83],
+      [-3.0, 0.43, 0.99],
+      [-2.45, 0.21, 1.1],
+    ])
+      c.push(V3(q * x, y, z));
+    add(body4, new THREE.TubeGeometry(new THREE.CatmullRomCurve3(c), 60, 0.026, 6), m);
+  }
+  // cockpit: coaming, display glass, side consoles, seat rails
+  add(
+    body4,
+    loft(
+      [
+        [-6.5, 0.2, 0.05, 0.52, 2.5],
+        [-5.95, 0.42, 0.13, 0.6, 2.5],
+        [-5.5, 0.44, 0.1, 0.66, 2.5],
+      ],
+      20,
+    ),
+    rib,
+  );
+  const hg = add(
+    body4,
+    new THREE.PlaneGeometry(0.3, 0.26),
+    new THREE.MeshPhysicalMaterial({
+      color: 0x9fe0b0,
+      transparent: true,
+      opacity: 0.22,
+      roughness: 0.02,
+      metalness: 0.1,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    }),
+    0,
+    0.98,
+    -5.72,
+    -0.5,
+  );
+  hg.castShadow = false;
+  hg.renderOrder = 19;
+  for (const q of [-1, 1]) {
+    tube(body4, V3(q * 0.15, 0.86, -5.75), V3(q * 0.15, 1.08, -5.66), 0.012, rib);
+    add(body4, new THREE.BoxGeometry(0.16, 0.08, 1.3), rib, q * 0.44, 0.63, -4.95);
+    tube(body4, V3(q * 0.12, 0.6, -4.42), V3(q * 0.12, 1.24, -4.2), 0.02, mSteel);
+    // engine face deep in the intake: hub and blades catch the light
+    const f = piv(q * 1.32, -0.02, -0.55);
+    const hub = add(f, new THREE.ConeGeometry(0.13, 0.3, 16), mSteel, 0, 0, -0.12, -PI / 2);
+    hub.castShadow = false;
+    for (let k = 0; k < 18; k++) {
+      const b = add(
+        f,
+        new THREE.BoxGeometry(0.05, 0.42, 0.015),
+        mSteel,
+        sin((k * PI) / 9) * 0.31,
+        cos((k * PI) / 9) * 0.31,
+        0,
+        0,
+        0,
+        (-k * PI) / 9,
+      );
+      b.rotateY(0.6);
+    }
+    jet4.fan.push(f);
+    // side weapon bay in the wall of the duct: two doors, hinged at the top and at the bottom
+    const A = [
+      [0, -1.9],
+      [0.13, -2.02],
+      [0.26, -1.9],
+      [0.26, 1.35],
+      [0.13, 1.47],
+      [0, 1.35],
+    ];
+    for (const e of [0, 1]) {
+      const d = piv(q * (e ? 1.9 : 2.045), e ? -0.41 : 0.12, 0);
+      d.base = q * (e ? 1.31 : -1.83);
+      const p = plate(
+        d,
+        A.map(([a, z]) => [q * a, z]),
+        0.018,
+        mSkin,
+        0,
+        0,
+        0,
+      );
+      p.castShadow = false;
+      d.rotation.z = d.base;
+      jet4.side.push([d, q, e]);
+    }
+    // bleed grids behind the intake, above and below
+    for (let k = 0; k < 9; k++)
+      add(
+        body4,
+        new THREE.BoxGeometry(0.5, 0.014, 0.022),
+        mDark,
+        q * 1.42,
+        0.79,
+        -2.15 + k * 0.062,
+        0,
+        0,
+        -q * 0.16,
+      );
+    const ax = piv(q * 1.18, 0.86, 0.35);
+    plate(
+      ax,
+      [
+        [0, 0],
+        [q * 0.24, -0.06],
+        [q * 0.48, 0],
+        [q * 0.48, 0.5],
+        [q * 0.24, 0.56],
+        [0, 0.5],
+      ],
+      0.02,
+      m,
+      0,
+      0,
+      0,
+      0,
+      0,
+      -q * 0.18,
+    );
+    jet4.aux.push([ax, q]);
+    // formation-light strips
+    for (const [x, y, z, w, ry, rz] of [
+      [0.99, 0.02, -5.35, 1.0, q * (PI / 2 + 0.1), 0],
+      [2.545, 2.15, 6.3, 0.55, q * (PI / 2), 0],
+      [6.7, 0.17, 4.35, 0.5, q * (PI / 2), 0],
+    ]) {
+      const o = noMask(add(body4, new THREE.PlaneGeometry(w, 0.075), formation, q * x, y, z, 0, ry, rz));
+      if (y > 2) o.rotateX(-0.49);
+      o.position.x += q * 0.012;
+    }
+    // gear wells, hinges on the control surfaces, static wicks, vents, tie-down marks
+    plate(
+      body4,
+      [
+        [q * 1.33, 1.35],
+        [q * 1.95, 1.35],
+        [q * 1.95, 3.05],
+        [q * 1.33, 3.05],
+      ],
+      0.004,
+      mBlack,
+      0,
+      -0.765,
+      0,
+    ).castShadow = false;
+    for (const [x, z] of [
+      [2.7, 5.25],
+      [3.6, 5.16],
+      [5.0, 5.0],
+      [6.1, 4.93],
+    ])
+      add(body4, new THREE.BoxGeometry(0.07, 0.075, 0.5), m, q * x, 0.2 - (x - 2) * 0.03, z);
+    for (let k = 0; k < 4; k++)
+      tube(body4, V3(q * (5.0 + k * 0.42), 0.14, 5.42), V3(q * (5.0 + k * 0.42), 0.13, 5.6), 0.005, mDark);
+    for (let k = 0; k < 5; k++)
+      add(body4, new THREE.BoxGeometry(0.3, 0.012, 0.03), mDark, q * 0.62, 0.99 - k * 0.012, 3.55 + k * 0.08);
+    // missile warning windows
+    const w = add(body4, new THREE.CircleGeometry(0.085, 6), mBlack, q * 0.83, 0.33, -5.9, 0, q * 1.2);
+    w.position.x += q * 0.035;
+    // red lines around the intakes, and nozzle saw teeth
+    for (const [a, b] of [
+      [
+        [1.14, 0.66],
+        [1.78, 0.6],
+      ],
+      [
+        [1.78, 0.6],
+        [2.02, 0.42],
+      ],
+      [
+        [2.02, 0.42],
+        [1.72, -0.72],
+      ],
+      [
+        [1.72, -0.72],
+        [1.06, -0.74],
+      ],
+    ]) {
+      const r = ([x, y]) => V3(q * (x + 0.012), y + 0.008, -3.42 + (x - 1.1) * 0.85 + (0.6 - y) * 0.42);
+      tube(body4, r(a), r(b), 0.013, red);
+    }
+  }
+  // glowing flame-holder bars inside each nozzle
+  for (const n of jet4.noz)
+    for (let k = -2; k <= 2; k++)
+      noMask(add(n.fl.parent, new THREE.BoxGeometry(0.02, 0.36, 0.03), mDark, k * 0.2, 0, -0.14));
+  // refuelling door on the spine, landing light, antenna blades
+  plate(
+    body4,
+    [
+      [-0.13, 0.9],
+      [0.13, 0.9],
+      [0.2, 1.2],
+      [0.13, 1.75],
+      [-0.13, 1.75],
+      [-0.2, 1.2],
+    ],
+    0.014,
+    m,
+    0,
+    1.165,
+    0,
+    0.012,
+  );
+  for (const [y, z] of [
+    [-0.86, -2.4],
+    [-0.86, 3.0],
+  ])
+    plate(
+      body4,
+      [
+        [-0.012, -0.14],
+        [0.012, -0.14],
+        [0.012, 0.16],
+        [-0.012, 0.16],
+      ],
+      0.16,
+      m,
+      0,
+      y,
+      z,
+    );
+}
 /* Project the paint onto every painted panel, in rest pose */
 {
   body4.updateMatrixWorld(true);

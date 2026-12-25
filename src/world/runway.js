@@ -1,4 +1,4 @@
-/* Runways: a strip on the flattest ground in the desert, and a sea deck on Orrin */
+/* Runways: a strip on the flattest ground in the desert, and the floating carrier on Orrin */
 import * as THREE from 'three';
 import { PI, abs, cos, floor, hypot, max, min, sin } from '../core/util.js';
 import { S, state } from '../core/state.js';
@@ -8,7 +8,7 @@ import { inst, merge, objMat, paint } from '../core/meshes.js';
 /* dx, dz: direction of the centre line; L, W: length and width in metres */
 export const STRIP = {
   desert: { x: 0, z: 0, y: 0, dx: 1, dz: 0, L: 1250, W: 54, n: 'Runway' },
-  sea: { x: 0, z: 0, y: 64, dx: 1, dz: 0, L: 1250, W: 78, n: 'Halden Deck' },
+  sea: { x: 0, z: 0, y: 1000, dx: 1, dz: 0, L: 1300, W: 96, n: 'Vael' },
 };
 export const strip = () => (state.sea ? STRIP.sea : STRIP.desert);
 export const onStrip = (x, z, m = 0) => {
@@ -91,39 +91,5 @@ export function buildRunways() {
   g.rotateY(d.a || 0);
   const a = inst(g, plain, [{ x: d.x, y: d.y, z: d.z, s: 1, a: 0 }]);
   Object.assign(e, { x: station.x, z: station.z });
-  const L = deckParts(e, 5),
-    steel = [0.2, 0.22, 0.24],
-    rust = [0.3, 0.17, 0.1];
-  for (let x = -550; x <= 550; x += 100)
-    for (const q of [-1, 1]) {
-      const c = new THREE.CylinderGeometry(3.4, 4.6, 120, 14);
-      c.translate(x, -64, q * 27);
-      L.push(paint(c, ...(x % 200 ? steel : rust)));
-      const b = new THREE.CylinderGeometry(1, 1, 76, 8);
-      b.rotateX(0.8 * q);
-      b.translate(x, -32, 0);
-      L.push(paint(b, ...steel));
-    }
-  // control tower and shelters, outside the landing area
-  box(L, 46, 5, 190, 60, -2.5, -60, [0.2, 0.2, 0.21]);
-  for (const x of [-10, 45, 100]) {
-    const c = new THREE.CylinderGeometry(15, 15, 40, 24, 1, false, 0, PI);
-    c.rotateZ(PI / 2);
-    c.rotateX(PI);
-    c.translate(x, 0, -62);
-    c.rotateX(0);
-    L.push(paint(c, 0.42, 0.45, 0.46));
-  }
-  const t = new THREE.CylinderGeometry(4, 6, 42, 8);
-  t.translate(140, 21, -62);
-  L.push(paint(t, 0.4, 0.42, 0.43));
-  const v = new THREE.CylinderGeometry(9.5, 6.5, 6, 8);
-  v.translate(140, 45, -62);
-  L.push(paint(v, 0.05, 0.08, 0.09));
-  const r = new THREE.CylinderGeometry(7, 10, 2, 8);
-  r.translate(140, 49, -62);
-  L.push(paint(r, 0.7, 0.32, 0.12));
-  box(L, 0.5, 18, 0.5, 140, 58, -62, [3, 0.5, 0.3]);
-  const b = inst(merge(L), plain, [{ x: e.x, y: e.y, z: e.z, s: 1, a: 0 }]);
-  return [a, b];
+  return a;
 }
