@@ -22,19 +22,21 @@ import {
   tv,
 } from '../core/util.js';
 import { I, S, ST, WIND, look, state } from '../core/state.js';
-import { CELL, H, N, SH, at, city, hAt, masts, slope, station, wrap } from '../world/terrain.js';
+import { CELL, H, N, SH, at, city, gAt, masts, slope, station, wet, wrap } from '../world/terrain.js';
 import { U, cam } from '../core/renderer.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
+import { strip } from '../world/runway.js';
 import { rings } from '../world/ground.js';
 import { NAV, craft, pilots, sunL } from '../aircraft/parts.js';
 import { GH, HC, HS, NC, NR, NS, body2, canP, fins, rams, sail, sails, tur } from '../aircraft/sirocco.js';
 import { abM, fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
+import { jet4 } from '../aircraft/f22.js';
 import { Q, cock, dashT, dg, sideC, sideT } from '../aircraft/data.js';
 import { DN, SN, dA, dGeo, dMat, dP, dV, sGeo, sMat, sO, sP } from '../effects/dust.js';
 import { WP, armsHud } from './weapons.js';
 import { placesHud } from '../world/dredge.js';
 import { Hh, hc } from '../core/post.js';
-import { G, kick, wash } from './flight.js';
+import { G, VREF, kick, wash } from './flight.js';
 import { zoom } from './input.js';
 
 export function pose(dt) {
@@ -45,7 +47,7 @@ export function pose(dt) {
   S.fold = lerp(S.fold, S.landed && S.eff < 0.08 && S.vc <= 0 ? 1 : 0, 1 - exp(-dt * 1.6));
   S.gear = lerp(
     S.gear,
-    S.landed || (S.mode == 1 && V < 90) || (S.agl < 45 && V < (Q.jet ? 95 : 40)) ? 1 : 0,
+    S.landed || (S.mode == 1 && V < (Q.ctol ? 125 : 90)) || (S.agl < 45 && V < (Q.jet ? 95 : 40)) ? 1 : 0,
     1 - exp(-dt * 2.2),
   );
   // legs: a damped spring takes the touchdown
@@ -56,7 +58,7 @@ export function pose(dt) {
     l.visible = S.gear > 0.04;
     l.position.y = -0.45 - S.cy;
   });
-  Q.jet ? poseJet(dt) : poseSirocco(dt);
+  Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : poseSirocco(dt);
   Q.body.position.y += S.cy;
   for (const n of NAV) {
     const t = U.uTime.value % 1.4,
@@ -70,11 +72,13 @@ export function pose(dt) {
             : 1;
     n.m.material.color.copy(n.c).multiplyScalar(k);
   }
-  const lit = S.p.y - SH[(Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))];
+  const lit = state.sea
+    ? 9
+    : S.p.y - SH[(Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))];
   sunL.intensity = sunL.base * ss(-3, 2, lit) * (1 - 0.9 * ST.near);
   sunL.position.copy(S.p).addScaledVector(U.uSun.value, 45);
   sunL.target.position.copy(S.p);
-  if (!S.dead && state.playing && hAt(S.p.x, S.p.z) > 0) {
+  if (!S.dead && state.playing && (state.sea || !wet(S.p.x, S.p.z))) {
     const hm = S.hm * min(1, S.eff * 1.7);
     if (S.agl < 32 && hm > 0.08) {
       S.wd = (S.wd || 0) + (1 - S.agl / 32) ** 1.3 * hm * (onPad() ? 0.7 : 5.5) * dt * 60;
@@ -107,6 +111,40 @@ export function pose(dt) {
   dGeo.attributes.position.needsUpdate = dGeo.attributes.aA.needsUpdate = true;
 }
 let js = { p: 0, r: 0, y: 0 };
+function poseF22(dt) {
+  const c = S.ctl,
+    k = 1 - exp(-dt * 12),
+    J = jet4,
+    T = U.uTime.value,
+    ld = S.gear * ss(150, 100, S.ias),
+    ro = (g, x) => g.quaternion.setFromAxisAngle(g.ax, x),
+    bz = calm ? 0 : 0.01 * ss(60, 160, S.ias) + 0.02 * ss(0.2, 0.5, S.alpha),
+    fl = (n) => bz * sin(T * 47 + n * 2);
+  js.p = lerp(js.p, clamp(c.x * 1.1 + I.pitch * 0.2, -0.5, 0.5), k);
+  js.r = lerp(js.r, clamp(-c.z * 0.28, -0.4, 0.4), k);
+  js.y = lerp(js.y, clamp(-c.y * 0.8 + I.yaw * 0.25, -0.4, 0.4), k);
+  J.slat.forEach((g) => ro(g, -(0.45 * ss(0.05, 0.3, S.alpha) + 0.3 * ld)));
+  J.flap.forEach(([f, q], i) => ro(f, 0.55 * ld - js.r * q * 0.45 - S.brake * 0.5 * (1 - ld) + fl(i)));
+  J.ail.forEach(([f, q], i) => ro(f, 0.25 * ld - js.r * q * 0.9 + S.brake * 0.6 * (1 - ld) + fl(i + 2)));
+  J.stab.forEach(([f, q], i) => (f.rotation.x = js.p * -0.85 - js.r * q * 0.4 + fl(i + 4)));
+  J.rud.forEach((f, i) => ro(f, js.y + (i ? 1 : -1) * S.brake * 0.45));
+  // both flat nozzles turn together, up to 20 degrees, and open for the afterburner
+  const vec = clamp(js.p * 0.8, -0.35, 0.35),
+    open = 0.12 - 0.09 * S.ab;
+  for (const n of J.noz) {
+    n.up.rotation.x = vec + open;
+    n.lo.rotation.x = vec - open;
+    n.fl.rotation.x = vec;
+    n.fl.visible = S.ab > 0.02;
+  }
+  J.bay.forEach(([d, q]) => (d.rotation.z = q * 1.45 * WP.door));
+  J.gd.forEach(([d, q]) => (d.rotation.z = q * ss(0.05, 0.6, S.gear) * 1.5));
+  abM.uniforms.a.value = S.ab * (0.85 + 0.15 * sin(T * 61));
+  hotM.color.setRGB(0.25 + 3 * S.eff, 0.06 + 0.8 * S.eff * S.eff, 0.02 + 0.3 * S.eff ** 3);
+  const m = ss(4, 7.5, S.g) * 0.75 + ss(285, 320, S.ias) * (1 - ss(338, 350, S.ias)) * 0.4;
+  J.vap.forEach((p, i) => (p.material.opacity = m * (0.8 + 0.2 * sin(T * 23 + i))));
+  Q.body.position.y = 0;
+}
 function poseJet(dt) {
   const c = S.ctl,
     k = 1 - exp(-dt * 12),
@@ -402,7 +440,8 @@ export function drawHud(dt) {
       g.fillStyle = '#fff6ea';
     }
   }
-  if (S.mode || (S.landed && S.hm > 0.1)) hoverHud(g, cx, h);
+  if (Q.ctol) approachHud(g, cx, h, pr);
+  else if (S.mode || (S.landed && S.hm > 0.1)) hoverHud(g, cx, h);
   if (S.ias > 12 && state.view < 2 && !(S.mode && S.ias < 25)) {
     const q = pr(S.p.clone().addScaledVector(S.v, 8));
     if (q.f) {
@@ -422,7 +461,7 @@ export function drawHud(dt) {
   let B = null,
     bd = 1e9;
   for (const m of masts) {
-    if (m.found) continue;
+    if (m.found || state.sea) continue;
     const x = S.p.x + wrap(m.x - S.p.x),
       z = S.p.z + wrap(m.z - S.p.z),
       d = hypot(x - S.p.x, z - S.p.z);
@@ -473,6 +512,43 @@ export function drawHud(dt) {
     if (state.view == 1) instruments(hd);
   }
 }
+function approachHud(g, cx, h, pr) {
+  // squares along a 3.5 degree path to the near end of the runway
+  if (S.landed || S.mode != 1) return;
+  const e = strip(),
+    X = wrap(S.p.x - e.x),
+    Z = wrap(S.p.z - e.z),
+    q = X * e.dx + Z * e.dz > 0 ? 1 : -1,
+    al = q * (X * e.dx + Z * e.dz) - e.L / 2,
+    off = X * e.dz - Z * e.dx;
+  g.strokeStyle = '#a9f3e8';
+  for (let d = 200; d <= 4200; d += 400) {
+    if (d > al - 60) break;
+    const k = q * (e.L / 2 - 170 + d),
+      v = pr(V3(S.p.x - X + e.dx * k, e.y + 3 + d * 0.061, S.p.z - Z + e.dz * k));
+    if (!v.f) continue;
+    const r = clamp(26000 / (al - d + 200), 5, 130);
+    g.globalAlpha = 0.85;
+    g.strokeRect(v.x - r * 1.4, v.y - r, r * 2.8, r * 2);
+  }
+  g.globalAlpha = 1;
+  g.textAlign = 'center';
+  g.fillStyle = '#a9f3e8';
+  const V = S.ias,
+    far = al > 0 && (Math.abs(off) > 900 || al > 9000);
+  g.fillText(
+    V > VREF + 14
+      ? 'Slowing for the approach'
+      : al < 0 && al > -e.L && Math.abs(off) < e.W / 2
+        ? 'Over the runway: let it settle'
+        : far
+          ? 'Turn toward the end of the ' + e.n.toLowerCase()
+          : 'Fly through the squares. Path −3.5°',
+    cx,
+    h * 0.8,
+  );
+  g.fillStyle = g.strokeStyle = '#fff6ea';
+}
 function hoverHud(g, cx, h) {
   // circle = craft, line = drift over the ground, bar = rate of descent
   const y = h * 0.77,
@@ -484,8 +560,8 @@ function hoverHud(g, cx, h) {
     l = hypot(vf, vr),
     k = (min(1, 12 / max(l, 0.01)) * R) / 12,
     sl = onPad() ? 0 : hypot(...slope(S.p.x, S.p.z)),
-    wet = hAt(S.p.x, S.p.z) < 0,
-    ok = !wet && sl < 0.5;
+    sea = wet(S.p.x, S.p.z) && !onPad(),
+    ok = !sea && sl < 0.5;
   g.strokeStyle = g.fillStyle = '#fff6ea';
   g.beginPath();
   g.arc(cx, y, R, 0, 7);
@@ -511,7 +587,7 @@ function hoverHud(g, cx, h) {
   g.fillText(
     S.landed
       ? 'On the ground'
-      : wet
+      : sea
         ? 'Water below'
         : !ok
           ? 'Too steep to land'
@@ -548,12 +624,22 @@ function panorama(hd) {
     for (let i = 0; i < 40; i++) {
       const r = (((i - 19.5) / 20) * D) / 2,
         f = (((27 - j) / 20) * D) / 2,
-        h = at(H, ((S.p.x + r * c + f * s) / CELL) | 0, ((S.p.z + r * s - f * c) / CELL) | 0),
+        h = state.sea
+          ? gAt(S.p.x + r * c + f * s, S.p.z + r * s - f * c)
+          : at(H, ((S.p.x + r * c + f * s) / CELL) | 0, ((S.p.z + r * s - f * c) / CELL) | 0),
         k = (j * 40 + i) * 4,
         q = clamp(h / 300),
         dg2 = h > S.p.y - 30;
       im.data.set(
-        h < 0 ? [14, 92, 98, 255] : dg2 ? [190, 52, 34, 255] : [24 + q * 120, 62 + q * 96, 40 + q * 50, 255],
+        state.sea
+          ? h > 60
+            ? [214, 92, 60, 255]
+            : [10, 58 + h * 2, 74 + h * 2, 255]
+          : h < 0
+            ? [14, 92, 98, 255]
+            : dg2
+              ? [190, 52, 34, 255]
+              : [24 + q * 120, 62 + q * 96, 40 + q * 50, 255],
         k,
       );
     }
@@ -569,7 +655,7 @@ function panorama(hd) {
       dz = wrap(z - S.p.z);
     return [160 + ((dx * c + dz * s) / D) * 2 * 148, 212 - ((dx * s - dz * c) / D) * 2 * 148];
   };
-  for (const m of masts) {
+  for (const m of state.sea ? [] : masts) {
     const [x, y] = pt(m.x, m.z);
     g.fillStyle = m.found ? '#6d8' : '#7ff3ff';
     g.beginPath();
@@ -585,7 +671,7 @@ function panorama(hd) {
     g.lineWidth = 3;
     g.strokeRect(x - 7, y - 7, 14, 14);
   }
-  {
+  if (!state.sea) {
     const [x, y] = pt(city.x, city.z);
     g.strokeStyle = '#ffcf8f';
     g.lineWidth = 4;
@@ -619,7 +705,7 @@ function panorama(hd) {
   const y0 = eul.x * 430;
   g.fillStyle = '#1d5f88';
   g.fillRect(-400, -900, 800, 1800);
-  g.fillStyle = '#6d4a2b';
+  g.fillStyle = state.sea ? '#0e3a44' : '#6d4a2b';
   g.fillRect(-400, y0, 800, 900);
   g.strokeStyle = g.fillStyle = '#fff';
   g.lineWidth = 2.5;
@@ -667,7 +753,7 @@ function panorama(hd) {
     g.fillRect(x, y, w, 34);
     T(l, x + w / 2, y + 25, 21, on ? '#fff' : '#5d8572', 'center');
   };
-  tg(718, 234, 140, 'Lift fan', S.hm > 0.9);
+  Q.ctol ? tg(718, 234, 140, 'Approach', S.mode == 1) : tg(718, 234, 140, 'Lift fan', S.hm > 0.9);
   tg(868, 234, 140, 'Gear down', S.gear > 0.9);
   tg(718, 274, 140, 'Afterburner', S.ab > 0.1);
   tg(868, 274, 140, 'Speed brake', S.brake > 0.2);

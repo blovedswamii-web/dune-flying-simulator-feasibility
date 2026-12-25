@@ -1,6 +1,6 @@
 // Opens the built game (npm run build) in a simulated browser, runs each step and saves a picture.
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path');
-const DIST=path.join(__dirname,'../dist'),TYPE={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
+const DIST=process.env.DIST||path.join(__dirname,'../dist'),TYPE={'.html':'text/html','.js':'text/javascript','.css':'text/css'};
 const OUT=process.env.OUT||__dirname+'/out';
 module.exports=async(shots,size={width:1280,height:720})=>{fs.mkdirSync(OUT,{recursive:true});
  const b=await chromium.launch({args:['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});

@@ -1,12 +1,16 @@
 # Saltwind
 
-A desert flight simulator that runs in the browser. Fly a flapping-wing aircraft or an F-35B over the dunes of Tevaar, an original desert planet.
+A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-35B or an F-22A over two original planets: Tevaar, a desert, and Orrin, an ocean with one enormous wave.
 
 ![The Sirocco flies through a gate of Meridane](docs/city.jpg)
 
 | The desert and the city of Meridane | The Sirocco |
 |---|---|
 | ![Meridane behind its rock reef](docs/desert.jpg) | ![The Sirocco ornithopter](docs/sirocco.jpg) |
+
+| The great wave on Orrin | The F-22A on Halden Deck |
+|---|---|
+| ![The great wave](docs/wave.jpg) | ![The F-22A after a deck landing](docs/f22.jpg) |
 
 ## Run it
 
@@ -34,11 +38,12 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 
 ## What is in it
 
-- **World:** a 16 km desert that repeats without an edge, with dunes, mesas, canyons, salt pans, glass groves and four wind-tower towns.
+- **Tevaar:** a 16 km desert that repeats without an edge, with dunes, mesas, canyons, salt pans, glass groves and four wind-tower towns.
 - **Meridane:** a walled city that you can fly through and land in.
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
-- **Aircraft:** the Sirocco, an ornithopter with sail wings, and an F-35B with a lift fan and a turning nozzle.
+- **Orrin:** a sea with basalt reefs, a huge close moon and a runway on legs, Halden Deck. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. A reef shelters the deck.
+- **Aircraft:** the Sirocco, an ornithopter with sail wings; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 
@@ -50,21 +55,24 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | A / D | Bank left / right |
 | Q / E | Yaw left / right |
 | ↑ / ↓ | Power up / down |
-| Space | Hold for full power (F-35B: afterburner) |
+| Space | Hold for full power (jets: afterburner) |
 | G | Landing mode on / off |
 | F | Sirocco: hold to fold the wings and dive |
 | C | Change aircraft |
+| M | Change world |
 | J | Hold to fire the cannon |
 | K | Fire a missile at the locked target |
 | L | Next target |
 | X | Drop flares |
-| B | Call or clear a sandstorm |
+| B | Call or clear a storm |
 | V / T / P | View / time of day / pause |
 | Mouse | Drag to look, wheel to zoom |
 
 **To land:** push G and wait for the hover. Move with W, A, S and D, then hold ↓. Hold ↑ to lift off, and push G again to fly away. Land at the station or in Meridane to rearm.
 
-The flight assist climbs over high ground, but it does not avoid buildings.
+**To land the F-22A:** it cannot hover. Fly toward the end of the runway, push G, and follow the squares. The throttle and the final flare are automatic. Hold ↑ for a take-off run.
+
+The flight assist climbs over high ground and the great wave, but it does not avoid buildings.
 
 ## Files
 
@@ -73,8 +81,8 @@ The flight assist climbs over high ground, but it does not avoid buildings.
 | `index.html` | Page, menu and buttons |
 | `src/main.js` | Start-up and main loop |
 | `src/core/` | Shared state, renderer, final image, sound |
-| `src/world/` | Terrain, sky, Meridane, dredges, storms, time of day |
-| `src/aircraft/` | The Sirocco, the F-35B and their flight data |
+| `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
+| `src/aircraft/` | The Sirocco, the F-35B, the F-22A and their flight data |
 | `src/game/` | Flight model, weapons, input, camera and display |
 | `src/effects/` | Dust, sand and flares |
 | `tests/` | Automatic flight checks and pictures |
@@ -107,4 +115,4 @@ Flight, landing, storm and weapon checks pass in a simulated browser. Frame rate
 
 ## Credits
 
-Saltwind is an independent project. Its world, city, machines and the Sirocco are original designs. The F-35B is an approximate likeness, with no link to its manufacturer. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

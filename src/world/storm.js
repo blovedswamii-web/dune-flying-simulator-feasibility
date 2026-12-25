@@ -29,7 +29,7 @@ export const toggleStorm = () => {
     say('The storm is fading');
   } else {
     callStorm();
-    say('Sandstorm rising upwind');
+    say((state.sea ? 'Squall' : 'Sandstorm') + ' rising upwind');
   }
 };
 export function stormTick(dt) {
@@ -41,7 +41,7 @@ export function stormTick(dt) {
         ST.left = 100 + rnd() * 120;
       } else {
         callStorm(2200);
-        say('Sandstorm on the horizon');
+        say((state.sea ? 'Squall' : 'Sandstorm') + ' on the horizon');
       }
     }
     ST.x += WIND.x * 19 * dt;

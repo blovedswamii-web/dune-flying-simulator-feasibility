@@ -9,6 +9,7 @@ import { TIMES, setTime, tod } from '../world/time.js';
 import { hud } from '../core/post.js';
 import { toggleStorm } from '../world/storm.js';
 import { landMode } from './flight.js';
+import { nextMap, setMap } from './maps.js';
 import { go, pause } from './session.js';
 
 export let zoom = 1;
@@ -33,6 +34,7 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyB') toggleStorm();
   if (e.code == 'KeyC') swap();
   if (e.code == 'KeyG') landMode();
+  if (e.code == 'KeyM') nextMap();
   if (e.code == 'KeyX') popFlares();
   if (e.code == 'KeyK') launch();
   if (e.code == 'KeyL') nextTgt();
@@ -120,9 +122,10 @@ $('tgun').onpointerdown = (e) => {
 $('tgun').onpointerup = $('tgun').onpointercancel = () => (WP.touch = 0);
 $('tmis').onclick = launch;
 const swap = () => {
-  setKind(kind == 'f35' ? 'sirocco' : 'f35');
+  setKind({ sirocco: 'f35', f35: 'f22', f22: 'sirocco' }[kind]);
   say(Q.name);
 };
+$('map').onchange = (e) => setMap(e.target.value);
 $('air').onchange = (e) => setKind(e.target.value);
 export function input(dt) {
   let p = (K.KeyS || 0) - (K.KeyW || 0),

@@ -329,7 +329,7 @@ export const nextTgt = () => {
 export function launch() {
   if (!state.playing || S.dead) return;
   if (S.landed) return say('Take off before you fire');
-  if (!WP.mis) return say('No missiles left. Land at the station or in Meridane to rearm');
+  if (!WP.mis) return say('No missiles left. Land at a base to rearm');
   if (WP.lock < 1 || !WP.tgt)
     return say(WP.tgt ? 'Hold the target in front until it locks' : 'No target ahead');
   if (WP.q) return;
@@ -375,6 +375,12 @@ export function weaponTick(dt) {
       t.v.set(-sin(t.a) * 75, 0, cos(t.a) * 75);
       t.g.rotation.set(0, Math.atan2(-t.v.x, -t.v.z), 0);
       t.g.rotateZ(-0.9 * min(1, (75 * 75) / t.r / 9.8 / 1.1));
+    } else if (state.sea) {
+      t.g.visible = false; // the hulks stand in the desert
+      t.p.set(0, -1e5, 0);
+      t.d = 1e9;
+      t.ang = 9;
+      continue;
     } else {
       near3(t.p, t.cx, t.cz);
       t.p.y = t.h + 1.4;
@@ -408,7 +414,7 @@ export function weaponTick(dt) {
     fire = want && WP.gun > 0;
   if (want && !WP.gun && !WP.dry) {
     WP.dry = 1;
-    say('Cannon empty. Land at the station or in Meridane to rearm');
+    say('Cannon empty. Land at a base to rearm');
   }
   if (WP.gun) WP.dry = 0;
   if (fire) {

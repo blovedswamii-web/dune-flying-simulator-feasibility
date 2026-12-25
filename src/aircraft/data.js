@@ -6,6 +6,7 @@ import { cam } from '../core/renderer.js';
 import { add, body3, loft, mDark, mSteel, mat, tube } from './parts.js';
 import { body2, glass2, legs2 } from './sirocco.js';
 import { glass3, legs3 } from './f35.js';
+import { body4, glass4, legs4 } from './f22.js';
 
 const KIND = {
   sirocco: {
@@ -92,6 +93,50 @@ const KIND = {
     vs: 2.6,
     cam: [0, 1.24, -3.75],
   },
+  f22: {
+    name: 'F-22A',
+    mass: 25000,
+    area: 78,
+    low: 205000,
+    fast: 205000,
+    f0: 0,
+    f1: 0,
+    rate: 1,
+    body: body4,
+    glass: glass4,
+    legs: legs4,
+    jet: true,
+    ctol: true, // needs a runway: no hover
+    foot: 2.2,
+    run: 100,
+    vconv: 0,
+    vout: 95,
+    tIn: 5,
+    tOut: 5,
+    cr: 0.5,
+    spool: 1.4,
+    hsp: 3,
+    vec: 0,
+    brk: 3,
+    acc: 4,
+    yr: 0.6,
+    snk: 0.13,
+    trim: 0,
+    c0: 0.05,
+    ca: 3.5,
+    st: 0.62,
+    cd0: 0.017,
+    k: 0.115,
+    hcd: 0,
+    wd: 0.026,
+    alim: 0.55,
+    gmax: 9,
+    resp: 4.8,
+    lev: 0.18,
+    v0: 190,
+    vs: 2.8,
+    cam: [0, 1.28, -4.95],
+  },
 };
 export let kind = 'sirocco',
   Q = KIND.sirocco;
@@ -106,6 +151,7 @@ export function setKind(k) {
   dash.scale.set(Q.jet ? 1.36 : 1, 1, 1);
   dash.position.y = Q.jet ? 1.025 : 0.985;
   sideP.forEach((m) => (m.visible = !Q.jet));
+  if (Q.ctol && !S.landed) S.mode = S.hm = S.th = 0;
   if (Q.jet && !S.landed && S.v.length() < 120 && !S.mode) S.v.set(0, 0, -140).applyQuaternion(S.q);
 }
 
@@ -175,6 +221,18 @@ cam.layers.enable(1);
 export const maskCam = new THREE.OrthographicCamera(-17, 17, 17, -17, 1, 200),
   maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 export const ARMS = {
+  f22: {
+    gun: 480,
+    mis: 6,
+    rps: 100,
+    mv: 1036,
+    kick: 0.6,
+    muz: [[1.45, 0.86, -1.5]],
+    bay: [
+      [-0.6, -1.1, 0.4],
+      [0.6, -1.1, 0.4],
+    ],
+  },
   f35: {
     gun: 220,
     mis: 4,

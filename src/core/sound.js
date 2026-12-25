@@ -1,8 +1,9 @@
 /* Sound, made in the browser */
-import { $, clamp, max, min, sin, ss } from './util.js';
+import { $, abs, clamp, max, min, sin, ss } from './util.js';
 import { S, ST, state } from './state.js';
 import { U } from './renderer.js';
 import { stormEdge } from '../world/landing.js';
+import { bigU } from '../world/waves.js';
 import { ARMS, Q, kind } from '../aircraft/data.js';
 
 export function noiseHit(f, g, len, delay = 0) {
@@ -142,7 +143,11 @@ export function mix() {
     b = max(0, sin(S.phase || 0));
   s(au.out.gain, 0.55 * on);
   s(au.wind.b.frequency, 250 + min(V, 160) * 9);
-  const q = max(ST.near, ST.i * 0.35 * ss(1500, 0, stormEdge()));
+  const q = max(
+    ST.near,
+    ST.i * 0.35 * ss(1500, 0, stormEdge()),
+    state.sea ? 1.1 * ss(2600, 100, abs(bigU(S.p.x, S.p.z))) : 0,
+  );
   s(au.roar.g.gain, q * (0.75 + 0.25 * sin(U.uTime.value * 1.3)));
   s(au.hiss.g.gain, ST.near * 0.11);
   s(au.wind.g.gain, clamp(V / 120 / Q.vs) ** 1.6 * 0.5);

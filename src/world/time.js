@@ -1,7 +1,7 @@
 /* Time of day */
 import * as THREE from 'three';
 import { PI, cos, exp, hypot, max, sin } from '../core/util.js';
-import { WIND } from '../core/state.js';
+import { WIND, state } from '../core/state.js';
 import { R, U, draw, post, rt, scene, skyLutM, skyRT } from '../core/renderer.js';
 import { sweepShadows } from './build.js';
 import { sunL } from '../aircraft/parts.js';
@@ -39,13 +39,14 @@ export function setTime(i) {
     r = od(8000),
     m = od(1500);
   const E = [
-    [4.6, 15.8],
-    [10.8, 14.8],
-    [26.5, 15.2],
+    [4.6, state.sea ? 14.6 : 15.8],
+    [10.8, state.sea ? 14.5 : 14.8],
+    [26.5, state.sea ? 15.1 : 15.2],
   ].map(([b, c]) => 20 * exp(-(b * r + c * m) * 1e-6));
   U.uSunE.value.set(...E);
-  U.uGround.value.set(E[0] * 0.56, E[1] * 0.35, E[2] * 0.21).multiplyScalar((s.y + 0.12) / PI);
-  exposure = T.ex;
+  const G = state.sea ? [0.045, 0.09, 0.11] : [0.56, 0.35, 0.21];
+  U.uGround.value.set(E[0] * G[0], E[1] * G[1], E[2] * G[2]).multiplyScalar((s.y + 0.12) / PI);
+  exposure = T.ex * (state.sea ? 0.95 : 1);
   sweepShadows(s);
   R.shadowMap.autoUpdate = true;
   draw(skyLutM, skyRT);

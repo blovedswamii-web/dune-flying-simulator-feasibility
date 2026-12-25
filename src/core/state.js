@@ -3,7 +3,16 @@ import * as THREE from 'three';
 import { V3 } from './util.js';
 
 /* Values that more than one file changes. */
-export const state = { playing: false, ready: false, view: 0, scale: 1, ceil: 1, sandNext: 0, flareNext: 0 };
+export const state = {
+  playing: false,
+  ready: false,
+  view: 0,
+  scale: 1,
+  ceil: 1,
+  sandNext: 0,
+  flareNext: 0,
+  sea: false,
+};
 export const WIND = V3(26, 0, 11).normalize();
 export const PL = V3(0.62, 0.31, -0.7).normalize();
 export const S = {

@@ -39,7 +39,7 @@ export const DVN = 330,
   vG = new THREE.BufferGeometry();
 vG.setAttribute('position', new THREE.BufferAttribute(vP, 3));
 vG.setAttribute('aA', new THREE.BufferAttribute(vA, 2));
-const whirl = new THREE.Points(vG, dMat);
+export const whirl = new THREE.Points(vG, dMat);
 whirl.frustumCulled = false;
 whirl.renderOrder = 11;
 scene.add(whirl);
@@ -47,7 +47,7 @@ export function sandTick(dt) {
   const cx = cam.position.x,
     cz = cam.position.z,
     T = U.uTime.value;
-  for (const c of crests) {
+  for (const c of state.sea ? [] : crests) {
     const dx = wrap(c.x - cx),
       dz = wrap(c.z - cz),
       d = hypot(dx, dz);
@@ -87,7 +87,7 @@ export function sandTick(dt) {
   {
     const dx = wrap(city.x - cx),
       dz = wrap(city.z - cz);
-    if (hypot(dx, dz) < 1700) {
+    if (!state.sea && hypot(dx, dz) < 1700) {
       city.k = (city.k || 0) + dt * 75;
       while (city.k > 1) {
         city.k--;
@@ -122,7 +122,7 @@ export function sandTick(dt) {
     cA[i * 2] = 0.17 * min(1, u * 7) * (1 - u) * ss(15, 70, D) * ss(2300, 1500, D);
     cA[i * 2 + 1] = v[5] * (1 + 2.4 * u);
   }
-  devils.forEach((d, j) => {
+  (state.sea ? [] : devils).forEach((d, j) => {
     d.t -= dt;
     d.life -= dt;
     if (d.life <= 0) {

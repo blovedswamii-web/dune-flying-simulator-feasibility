@@ -80,11 +80,18 @@ export const U = {
   uMaskL: { value: 0 },
   uSt: { value: new THREE.Vector4(0, 0, 2600, 0) },
   uFl: { value: new THREE.Vector4(0, 0, 0, 0) },
+  uSea: { value: 0 },
+  uDuC: { value: V3(0.72, 0.48, 0.31) },
+  uStC: { value: V3(0.7, 0.43, 0.255) },
 };
-const ATM = `const vec3 bR=vec3(4.6,10.8,26.5)*1e-6,bM=vec3(15.,12.6,9.6)*1e-6,bA=vec3(.8,2.2,5.6)*1e-6;const float HR=8000.,HM=1500.,RG=6360e3,RA=6430e3;
+export const blankTex = tex(new Uint8Array(4), 1, THREE.RGBAFormat, THREE.UnsignedByteType);
+const ATM = `uniform float uSea;const vec3 bR=vec3(4.6,10.8,26.5)*1e-6;
+#define bM mix(vec3(15.,12.6,9.6)*1e-6,vec3(13.,13.6,13.8)*1e-6,uSea)
+#define bA mix(vec3(.8,2.2,5.6)*1e-6,vec3(1.6,.9,1.3)*1e-6,uSea)
+const float HR=8000.,HM=1500.,RG=6360e3,RA=6430e3;
 float hitS(vec3 o,vec3 d,float r){float b=dot(o,d);return -b+sqrt(max(b*b-dot(o,o)+r*r,0.));}`;
 export const COMMON = `precision highp float;precision highp sampler2D;
-uniform sampler2D uSky,uNoise,uN,uD;uniform vec3 uSun,uSunE,uGround,uCam;uniform float uTime,uHaze;uniform vec4 uSt,uFl;
+uniform sampler2D uSky,uNoise,uN,uD;uniform vec3 uSun,uSunE,uGround,uCam;uniform float uTime,uHaze;uniform vec4 uSt,uFl;uniform vec3 uStC;
 const float P=${P}.,TN=${N}.;const vec2 WD=vec2(${WIND.x.toFixed(5)},${WIND.z.toFixed(5)});
 vec3 skyL(vec3 d,float l){return textureLod(uSky,vec2(atan(d.z,d.x)*.15915494+.5,asin(clamp(d.y,-1.,1.))*.31830989+.5),l).rgb;}
 vec3 amb(vec3 n){return skyL(normalize(vec3(n.x*.7,max(n.y,0.)*.8+.35,n.z*.7)),5.)*1.05+uGround*.22*(1.-n.y);}
@@ -102,7 +109,7 @@ vec4 stormM(vec3 rd,float D,out float t0){t0=0.;if(uSt.w<.01)return vec4(0.);vec
  for(int i=0;i<20;i++){float x=(float(i)+.3+j*.45)/19.;x=min(x,1.);float t=L*x*mix(x,1.,.35),ds=t-pt;pt=t;vec3 p=uCam+rd*(t0+t);float d=stormD(p);if(d<.004)continue;
   float s=stormD(p+uSun*150.),lt=exp(-s*1.9)*.8+.2*smoothstep(0.,SH,p.y),al=1.-exp(-d*ds*.0078);
   vec3 l=uSunE*(.012+.17*lt)+A*(.16+.7*clamp(p.y/SH,0.,1.));vec3 fv=p-uFl.xyz;l+=vec3(.75,.85,1.)*uFl.w*exp(-dot(fv,fv)/360000.);
-  C+=Tr*al*l*vec3(.70,.43,.255);Tr*=1.-al;if(Tr<.01)break;}
+  C+=Tr*al*l*uStC;Tr*=1.-al;if(Tr<.01)break;}
  return vec4(C,1.-Tr);}
 float stormSh(vec3 w){return 1.-.93*uSt.w*smoothstep(-350.,350.,uSt.z-length(w.xz+uSun.xz/max(uSun.y,.25)*350.-uSt.xy));}
 vec3 hazeIt(vec3 c,vec3 w){vec3 r=w-uCam;float D=length(r);r/=D;float k=(w.y-uCam.y)/420.;
@@ -148,5 +155,5 @@ void main(){float th=(vU.x-.5)*6.2831853,ph=(vU.y-.5)*3.14159265;vec3 d=vec3(cos
   vec3 A=exp(-tau-tl),B=exp(-tau-tl*.28);sR+=A*r;sM+=A*m;ms+=B*(bR*r+bM*m);}
  float pr=.0597*(1.+mu*mu),g=.74,pm=.1194*(1.-g*g)*(1.+mu*mu)/((2.+g*g)*pow(1.+g*g-2.*g*mu,1.5));
  vec3 c=20.*(sR*bR*pr+sM*bM*pm+ms*.052);if(dn)c=mix(c,uGround,smoothstep(0.,.12,-sin(ph)));gl_FragColor=vec4(c,1.);}`,
-  { uSun: U.uSun, uGround: U.uGround },
+  { uSun: U.uSun, uGround: U.uGround, uSea: U.uSea },
 );

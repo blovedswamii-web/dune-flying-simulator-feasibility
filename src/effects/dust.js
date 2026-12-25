@@ -18,7 +18,7 @@ export const dMat = new THREE.ShaderMaterial({
   vertexShader: `attribute vec2 aA;uniform float uPx;varying float vA;varying vec3 vW;void main(){vA=aA.x;vW=position;vec4 m=viewMatrix*vec4(position,1.);gl_Position=projectionMatrix*m;gl_PointSize=min(aA.y*uPx/max(-m.z,1.),380.);}`,
   fragmentShader:
     COMMON +
-    `varying float vA;varying vec3 vW;void main(){vec2 q=gl_PointCoord-.5;float a=smoothstep(.5,.05,length(q))*vA*(.4+.9*texture2D(uNoise,q*.25+vA+vW.xz*.002).r);vec3 c=vec3(.72,.48,.31)*(uSunE*(.2+.45*max(uSun.y,.1))+amb(vec3(0.,1.,0.))*3.14)/3.14;gl_FragColor=vec4(fogIt(c,vW),a);}`,
+    `uniform vec3 uDuC;varying float vA;varying vec3 vW;void main(){vec2 q=gl_PointCoord-.5;float a=smoothstep(.5,.05,length(q))*vA*(.4+.9*texture2D(uNoise,q*.25+vA+vW.xz*.002).r);vec3 c=uDuC*(uSunE*(.2+.45*max(uSun.y,.1))+amb(vec3(0.,1.,0.))*3.14)/3.14;gl_FragColor=vec4(fogIt(c,vW),a);}`,
 });
 const dust = new THREE.Points(dGeo, dMat);
 dust.frustumCulled = false;

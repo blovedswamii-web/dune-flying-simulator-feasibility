@@ -5,21 +5,25 @@ import './core/state.js';
 import './core/messages.js';
 import './world/terrain.js';
 import './core/renderer.js';
+import './world/waves.js';
+import './core/meshes.js';
+import './world/runway.js';
 import './world/city-plan.js';
 import './world/build.js';
 import './world/landing.js';
 import './world/ground.js';
 import './world/sky.js';
-import './core/meshes.js';
 import './aircraft/parts.js';
 import './aircraft/sirocco.js';
 import './aircraft/f35.js';
+import './aircraft/f22.js';
 import './aircraft/data.js';
 import './effects/dust.js';
 import './effects/flares.js';
 import './core/sound.js';
 import './game/weapons.js';
 import './effects/sand.js';
+import './world/sea.js';
 import './world/city.js';
 import './world/dredge.js';
 import './world/objects.js';
@@ -28,15 +32,20 @@ import './core/post.js';
 import './world/storm.js';
 import './game/flight.js';
 import './game/session.js';
+import './game/maps.js';
 import './game/input.js';
 import './game/view.js';
 import { $, PI, clamp, max, min } from './core/util.js';
 import { I, K, S, ST, look, state } from './core/state.js';
 import { say } from './core/messages.js';
 import { arches, city, gAt, groves, hAt, masts, plan, solids, station, towns } from './world/terrain.js';
-import { R, U, cam } from './core/renderer.js';
+import { R, U, cam, scene } from './core/renderer.js';
 import { buildWorld } from './world/build.js';
 import { stormEdge } from './world/landing.js';
+import { BIG, bigA, bigU, seaAt, seaPhase } from './world/waves.js';
+import { buildRunways, findRunway, strip } from './world/runway.js';
+import { buildSea, reef, sprayTick } from './world/sea.js';
+import { setMap, worlds } from './game/maps.js';
 import { buildTerrain, rings } from './world/ground.js';
 import { craft } from './aircraft/parts.js';
 import { sails } from './aircraft/sirocco.js';
@@ -71,6 +80,7 @@ let last = 0,
   good = 0;
 function advance(dt) {
   U.uTime.value += dt;
+  if (state.sea) seaPhase();
   if (state.playing) {
     input(dt);
     if (S.dead) {
@@ -103,8 +113,9 @@ function advance(dt) {
   stormTick(dt);
   flareTick(dt);
   weaponTick(dt);
+  if (state.sea) sprayTick(dt);
+  else dredgeTick(dt);
   sandTick(dt);
-  dredgeTick(dt);
   mix();
 }
 function frame(t) {
@@ -146,8 +157,14 @@ async function boot(d) {
     throw Error('this browser has no WebGL 2 float support');
   await buildWorld();
   await document.fonts?.ready;
+  let had = scene.children.length;
   buildTerrain();
   buildObjects();
+  findRunway(dredges);
+  const [rwy, deck] = buildRunways();
+  worlds.desert = scene.children.slice(had).filter((o) => o !== deck);
+  worlds.sea = [deck, ...buildSea()];
+  worlds.sea.forEach((o) => (o.visible = false));
   spawn();
   const s = d?.s;
   let t = 0;
@@ -165,6 +182,13 @@ async function boot(d) {
   if (!s) setKind(kind);
   resize();
   setTime(t);
+  if (s?.map == 'sea') {
+    setMap('sea');
+    S.p.fromArray(s.p);
+    S.v.fromArray(s.v);
+    S.p.y = max(S.p.y, 500);
+    S.landed = false;
+  }
   cam.position.copy(S.p);
   S.agl = 100;
   state.ready = true;
@@ -194,6 +218,13 @@ async function boot(d) {
       return Q;
     },
     setKind,
+    setMap,
+    strip,
+    BIG,
+    bigU,
+    bigA,
+    seaAt,
+    reef,
     craft,
     sails,
     ST,
@@ -239,6 +270,7 @@ window.claude?.hot?.snapshot?.(() =>
           q: S.q.toArray(),
           pow: S.pow,
           k: kind,
+          map: state.sea ? 'sea' : 'desert',
           t: tod,
           f: masts.map((m) => m.found),
           st: { x: ST.x, z: ST.z, r: ST.r, i: ST.i, on: ST.on, left: ST.left },

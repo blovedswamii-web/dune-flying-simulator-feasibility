@@ -12,12 +12,12 @@ export const objMat = (rk, ct = 0) =>
     vertexShader: `uniform vec3 uCam;varying vec3 vW,vN,vC;void main(){mat4 m=instanceMatrix;m[3].xz+=${P}.*floor((uCam.xz-m[3].xz)/${P}.+.5);vec4 w=m*vec4(position,1.);vW=w.xyz;vN=normalize(mat3(m)*normal);vC=color;gl_Position=projectionMatrix*viewMatrix*w;}`,
     fragmentShader:
       COMMON +
-      `varying vec3 vW,vN,vC;void main(){vec3 n=normalize(vN),V=normalize(uCam-vW);if(!gl_FrontFacing)n=-n;vec3 a=min(vC,vec3(1.)),e=max(vC-1.,0.);
+      `uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW,vN,vC;void main(){vec3 n=normalize(vN),V=normalize(uCam-vW);if(!gl_FrontFacing)n=-n;vec3 a=min(vC,vec3(1.)),e=max(vC-1.,0.);
  if(ROCKY==1){float b;a=rockA(vW,n,b);n=bump(n,vW,b,1.6);a=mix(a,vec3(.6,.36,.21),smoothstep(.65,.9,n.y));}else a*=.8+.35*nz(vW.xz+vW.y,16.).r;
  float occ=1.;if(CITY==1){float up=vW.y-texture2D(uN,(vW.xz/${CELL}.+.5)/TN).w,wl=1.-smoothstep(.4,.8,abs(n.y)),u=abs(n.x)>abs(n.z)?vW.z:vW.x,d=length(uCam-vW);
   float ln=smoothstep(.09,.0,abs(fract(up/3.4)-.5)-.0)*(1.-smoothstep(250.,900.,d)),bd=nz(vec2(u*3.,up*.12),9.).r,st=nz(vec2(u*1.3,up*.07),23.).r,bl=nz(vec2(u,up),61.).r;
   a*=mix(1.,(1.-.26*ln)*(.84+.32*bd)*(.72+.56*st),wl);a*=(.78+.44*bl)*mix(1.,.8,wl);{float dr=nz(vW.xz,37.).r*.6+nz(vW.xz,7.).r*.4;a*=mix(1.,.55+.8*dr,1.-wl);}a=mix(a,vec3(.47,.285,.175),.55*(1.-smoothstep(0.,16.,up+bl*8.))+.4*(1.-wl)*step(0.,n.y)*smoothstep(.35,.7,bl)*step(3.,up)-.45*(1.-wl)*(1.-step(3.,up)));occ=mix(.42,1.,smoothstep(0.,46.,up));}
- vec2 sp=(vW.xz+(ROCKY==1?vec2(0.):normalize(n.xz+1e-5)*15.*smoothstep(.1,.5,length(n.xz))))/${CELL}.+.5;float g=texture2D(uD,sp/TN).r*51.;float lh=texture2D(uN,sp/TN).w;float lit=ROCKY==1?1.:1.-smoothstep(0.,4.,g-max(vW.y-lh,0.));lit*=stormSh(vW);
+ vec2 sp=(vW.xz+(ROCKY==1?vec2(0.):normalize(n.xz+1e-5)*15.*smoothstep(.1,.5,length(n.xz))))/${CELL}.+.5;float g=texture2D(uD,sp/TN).r*51.;float lh=texture2D(uN,sp/TN).w;float lit=ROCKY==1?1.:1.-smoothstep(0.,4.,g-max(vW.y-lh,0.));lit*=stormSh(vW);{vec4 mc=uMaskM*vec4(vW,1.);vec2 mu=mc.xy*.5+.5;if(all(greaterThan(mu,vec2(0.)))&&all(lessThan(mu,vec2(1.)))&&n.y>.5)lit*=1.-textureLod(uMask,mu,uMaskL).r*.95;}
  vec3 c=a*(uSunE*lit*max(dot(n,uSun),0.)+amb(n)*3.14*occ)/3.14;c+=skyL(reflect(-V,n),3.)*.04*(1.-float(ROCKY))*(1.-.8*float(CITY));c+=e*(.6+.4*sin(uTime*3.));gl_FragColor=vec4(fogIt(c,vW),1.);}`,
   });
 export const paint = (g, r, gr, b) => {

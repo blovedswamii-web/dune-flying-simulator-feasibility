@@ -104,7 +104,10 @@ export function height(u, v, out) {
   out[1] = m;
 }
 export const at = (A, i, j) => A[(j & (N - 1)) * N + (i & (N - 1))];
+/* Set to the sea's height function while the ocean world is active */
+export const alt = { h: null };
 export function hAt(x, z) {
+  if (alt.h) return alt.h(x, z);
   // Catmull-Rom, the same as the vertex shader
   const u = x / CELL,
     v = z / CELL,
@@ -122,11 +125,10 @@ export function hAt(x, z) {
   for (let q = 0; q < 4; q++) for (let p = 0; p < 4; p++) s += a[p] * b[q] * at(H, i + p - 1, j + q - 1);
   return s;
 }
-export const gAt = (x, z) => max(hAt(x, z), 0);
-export const slope = (x, z, e = 6) => [
-  (hAt(x + e, z) - hAt(x - e, z)) / (2 * e),
-  (hAt(x, z + e) - hAt(x, z - e)) / (2 * e),
-];
+export const gAt = (x, z, dt = 0) => (alt.h ? alt.h(x, z, dt) : max(hAt(x, z), 0));
+export const wet = (x, z) => !!alt.h || hAt(x, z) < 0;
+export const slope = (x, z, e = 6) =>
+  alt.h ? [0, 0] : [(hAt(x + e, z) - hAt(x - e, z)) / (2 * e), (hAt(x, z + e) - hAt(x, z - e)) / (2 * e)];
 export const wrap = (d) => d - P * Math.round(d / P);
 export const tick = () => new Promise((r) => setTimeout(r));
 export const arches = [],

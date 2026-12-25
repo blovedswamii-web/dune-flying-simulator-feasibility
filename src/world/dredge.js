@@ -8,6 +8,9 @@ import { U, cam, scene } from '../core/renderer.js';
 import { inst, merge, paint } from '../core/meshes.js';
 import { canv, loft } from '../aircraft/parts.js';
 import { CN, cP, cV } from '../effects/sand.js';
+import { Q } from '../aircraft/data.js';
+import { BIG, bigA, bigU } from './waves.js';
+import { strip } from './runway.js';
 
 export const dredges = [];
 let drW, drB, drD, drShadow;
@@ -352,7 +355,21 @@ export function dredgeTick(dt) {
   if (drB) for (const m of [drB, drW, drD]) m.instanceMatrix.needsUpdate = true;
 }
 export function placesHud(g, w, h, pr) {
-  const L = [{ x: city.x, y: city.y + 345, z: city.z, n: 'Meridane', m: 900 }];
+  const D0 = strip(),
+    L = [];
+  if (Q.ctol || state.sea) L.push({ x: D0.x, y: D0.y + 30, z: D0.z, n: D0.n, m: 900 });
+  if (state.sea) {
+    const u = bigU(S.p.x, S.p.z);
+    if (u > 0 && u < 9000)
+      L.push({
+        x: S.p.x - u,
+        y: bigA(S.p.z) + 40,
+        z: S.p.z,
+        n: 'Great wave, ' + Math.round(u / BIG.v) + ' s away',
+        m: 250,
+        w: 1,
+      });
+  } else L.push({ x: city.x, y: city.y + 345, z: city.z, n: 'Meridane', m: 900 });
   let b = null,
     bd = 1e9;
   for (const d of dredges) {
@@ -362,7 +379,7 @@ export function placesHud(g, w, h, pr) {
       b = d;
     }
   }
-  if (b) L.push({ x: b.x, y: b.y + 110, z: b.z, n: 'Dredge', m: 500 });
+  if (b && !state.sea) L.push({ x: b.x, y: b.y + 110, z: b.z, n: 'Dredge', m: 500 });
   for (const p of L) {
     const x = S.p.x + wrap(p.x - S.p.x),
       z = S.p.z + wrap(p.z - S.p.z),
@@ -375,7 +392,7 @@ export function placesHud(g, w, h, pr) {
     if (!q.f) X = X < w / 2 ? e : w - e;
     X = clamp(X, e, w - e);
     const y = clamp(q.f ? q.y : h * 0.52, 100, h - 150);
-    g.fillStyle = g.strokeStyle = '#ffcf8f';
+    g.fillStyle = g.strokeStyle = p.w ? '#ff9b7a' : '#ffcf8f';
     g.beginPath();
     g.rect(X - 5, y - 5, 10, 10);
     off ? g.fill() : g.stroke();
