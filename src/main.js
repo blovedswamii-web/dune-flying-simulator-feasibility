@@ -1,0 +1,250 @@
+/* Start-up and main loop */
+// Load order matters: each file only uses files above it, and the random numbers must come in the same order.
+import './core/util.js';
+import './core/state.js';
+import './core/messages.js';
+import './world/terrain.js';
+import './core/renderer.js';
+import './world/city-plan.js';
+import './world/build.js';
+import './world/landing.js';
+import './world/ground.js';
+import './world/sky.js';
+import './core/meshes.js';
+import './aircraft/parts.js';
+import './aircraft/sirocco.js';
+import './aircraft/f35.js';
+import './aircraft/data.js';
+import './effects/dust.js';
+import './effects/flares.js';
+import './core/sound.js';
+import './game/weapons.js';
+import './effects/sand.js';
+import './world/city.js';
+import './world/dredge.js';
+import './world/objects.js';
+import './world/time.js';
+import './core/post.js';
+import './world/storm.js';
+import './game/flight.js';
+import './game/session.js';
+import './game/input.js';
+import './game/view.js';
+import { $, PI, clamp, max, min } from './core/util.js';
+import { I, K, S, ST, look, state } from './core/state.js';
+import { say } from './core/messages.js';
+import { arches, city, gAt, groves, hAt, masts, plan, solids, station, towns } from './world/terrain.js';
+import { R, U, cam } from './core/renderer.js';
+import { buildWorld } from './world/build.js';
+import { stormEdge } from './world/landing.js';
+import { buildTerrain, rings } from './world/ground.js';
+import { craft } from './aircraft/parts.js';
+import { sails } from './aircraft/sirocco.js';
+import { jet, noz } from './aircraft/f35.js';
+import { Q, kind, setKind } from './aircraft/data.js';
+import { flareTick, popFlares } from './effects/flares.js';
+import { mix } from './core/sound.js';
+import { WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
+import { crests, devils, sandTick } from './effects/sand.js';
+import { dredgeTick, dredges } from './world/dredge.js';
+import { buildObjects } from './world/objects.js';
+import { setTime, tod } from './world/time.js';
+import { Hh, W, renderFrame, resize } from './core/post.js';
+import { callStorm, stormTick, toggleStorm } from './world/storm.js';
+import { landMode, spawn, step } from './game/flight.js';
+import { go, pause } from './game/session.js';
+import { input, nextTime, nextView } from './game/input.js';
+import { camera, drawHud, pose } from './game/view.js';
+
+$('go').onclick = go;
+$('bmenu').onclick = pause;
+$('bcam').onclick = nextView;
+$('btime').onclick = nextTime;
+$('bstorm').onclick = toggleStorm;
+$('bland').onclick = landMode;
+let last = 0,
+  acc = 0,
+  ft = 16,
+  fc = 0,
+  fT = 0,
+  bad = 0,
+  good = 0;
+function advance(dt) {
+  U.uTime.value += dt;
+  if (state.playing) {
+    input(dt);
+    if (S.dead) {
+      S.dead -= dt;
+      if (S.dead <= 0) {
+        S.dead = 0;
+        spawn();
+        $('fade').style.opacity = 0;
+      }
+    } else {
+      acc += dt;
+      while (acc > 1 / 120) {
+        step(1 / 120, I);
+        acc -= 1 / 120;
+        if (S.dead) break;
+      }
+    }
+  } else {
+    S.hz = 5.2;
+    S.phase = (S.phase || 0) + dt * 2 * PI * S.hz;
+    S.amp = Q.jet ? 0 : 0.8;
+    S.hov = 0.75;
+    S.ias = 60;
+    S.eff = S.pow;
+    I.fold = 0;
+    S.tuck = 0;
+  }
+  pose(dt);
+  camera(dt);
+  stormTick(dt);
+  flareTick(dt);
+  weaponTick(dt);
+  sandTick(dt);
+  dredgeTick(dt);
+  mix();
+}
+function frame(t) {
+  requestAnimationFrame(frame);
+  const raw = t - last;
+  last = t;
+  const dt = clamp(raw / 1000, 0.001, 0.05);
+  advance(dt);
+  renderFrame();
+  drawHud(dt);
+  if (raw < 250) {
+    fc++;
+    fT += raw;
+    if (fT > 1000) {
+      ft = fT / fc;
+      fc = fT = 0;
+      $('fps').textContent = Math.round(1000 / ft) + ' fps, ' + W + ' × ' + Hh;
+      if (ft > 18.6) {
+        good = 0;
+        if (++bad > 1 && state.scale > 0.5) {
+          bad = 0;
+          state.ceil = state.scale * 0.97;
+          state.scale = max(0.5, state.scale * 0.88);
+          resize();
+        }
+      } else {
+        bad = 0;
+        if (++good > 8 && state.scale < state.ceil - 0.03) {
+          good = 0;
+          state.scale = min(state.ceil, state.scale * 1.06);
+          resize();
+        }
+      }
+    }
+  }
+}
+async function boot(d) {
+  if (!R.capabilities.isWebGL2 || !R.extensions.has('EXT_color_buffer_float'))
+    throw Error('this browser has no WebGL 2 float support');
+  await buildWorld();
+  await document.fonts?.ready;
+  buildTerrain();
+  buildObjects();
+  spawn();
+  const s = d?.s;
+  let t = 0;
+  if (s && s.p) {
+    S.p.fromArray(s.p);
+    S.v.fromArray(s.v);
+    S.q.fromArray(s.q);
+    S.pow = s.pow;
+    t = s.t;
+    setKind(s.k);
+    s.f.forEach((f, i) => masts[i] && (masts[i].found = f));
+    if (s.st) Object.assign(ST, s.st);
+    S.p.y = max(S.p.y, gAt(S.p.x, S.p.z) + (S.landed ? 0 : 60));
+  }
+  if (!s) setKind(kind);
+  resize();
+  setTime(t);
+  cam.position.copy(S.p);
+  S.agl = 100;
+  state.ready = true;
+  $('go').disabled = false;
+  $('go').textContent = s ? 'Continue flight' : 'Take the controls';
+  window.SW = {
+    city,
+    dredges,
+    plan,
+    popFlares,
+    towns,
+    groves,
+    devils,
+    crests,
+    solids,
+    WP,
+    targets,
+    missiles,
+    launch,
+    blasts,
+    look2: null,
+    jet,
+    noz,
+    landMode,
+    say,
+    get Q() {
+      return Q;
+    },
+    setKind,
+    craft,
+    sails,
+    ST,
+    callStorm,
+    toggleStorm,
+    stormEdge,
+    S,
+    I,
+    K,
+    masts,
+    arches,
+    station,
+    advance,
+    renderFrame,
+    drawHud,
+    setTime,
+    spawn,
+    hAt,
+    go,
+    U,
+    cam,
+    view: (v) => (state.view = v),
+    look,
+    rings,
+  };
+  if (!window.SWTEST)
+    requestAnimationFrame((t) => {
+      last = t;
+      frame(t);
+    });
+}
+const start = (d) =>
+  boot(d || {}).catch((e) => {
+    console.error(e);
+    $('go').textContent = 'Could not start: ' + e.message;
+  });
+window.claude?.hot?.snapshot?.(() =>
+  state.ready
+    ? {
+        s: {
+          p: S.p.toArray(),
+          v: S.v.toArray(),
+          q: S.q.toArray(),
+          pow: S.pow,
+          k: kind,
+          t: tod,
+          f: masts.map((m) => m.found),
+          st: { x: ST.x, z: ST.z, r: ST.r, i: ST.i, on: ST.on, left: ST.left },
+        },
+      }
+    : {},
+);
+if (window.claude?.hot?.ready) window.claude.hot.ready(start);
+else start(window.claude?.hot?.data);

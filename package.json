@@ -1,16 +1,21 @@
 {
-  "name": "dune-flight",
+  "name": "saltwind",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "private": true,
+  "description": "Desert flight simulator for the browser",
+  "type": "module",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "format": "prettier --write src index.html",
+    "check": "vite build --logLevel warn && node tests/run.cjs"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "dependencies": {
-    "esbuild": "^0.28.2",
-    "three": "^0.180.0"
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3",
+    "vite": "^8.4.6"
   }
 }

@@ -10,13 +10,25 @@ A desert flight simulator that runs in the browser. Fly a flapping-wing aircraft
 
 ## Run it
 
-There is no build step. Start a local server in this folder:
+You need [Node.js](https://nodejs.org) 22.12 or newer and a browser with WebGL 2.
 
 ```bash
-python3 -m http.server 8000
+npm install
 ```
 
-Then open <http://localhost:8000>. You need a browser with WebGL 2 and an internet connection, because the 3D library (three.js) loads from a CDN.
+```bash
+npm run dev
+```
+
+Open the address that the command shows, normally <http://localhost:5173>. The page reloads when you change a file.
+
+To make a finished version in `dist/`:
+
+```bash
+npm run build
+```
+
+To try that version, run `npm run preview`. You can put `dist/` on any web host.
 
 If the game is slow, set **Quality** to **Balanced** in the menu. The game also lowers its resolution when the frame rate drops.
 
@@ -58,16 +70,36 @@ The flight assist climbs over high ground, but it does not avoid buildings.
 
 | Path | Contents |
 |---|---|
-| `index.html` | The game |
-| `index.v1.html` to `index.v10.html` | Earlier versions |
-| `*.py` | Scripts that made each change, and picture helpers |
-| `*.cjs` | Automatic flight checks and screenshots (`test.cjs` is the shared harness) |
+| `index.html` | Page, menu and buttons |
+| `src/main.js` | Start-up and main loop |
+| `src/core/` | Shared state, renderer, final image, sound |
+| `src/world/` | Terrain, sky, Meridane, dredges, storms, time of day |
+| `src/aircraft/` | The Sirocco, the F-35B and their flight data |
+| `src/game/` | Flight model, weapons, input, camera and display |
+| `src/effects/` | Dust, sand and flares |
+| `tests/` | Automatic flight checks and pictures |
+| `archive/` | Earlier single-file versions and the scripts that made them |
 
-The checks need `npm ci` and [Playwright](https://playwright.dev). Set the `OUT` environment variable to an existing folder for the screenshots, for example:
+Two rules keep the code working:
+
+- `src/main.js` loads the files in a fixed order. Each file uses only files above it in that list.
+- Values that more than one file changes are in `state`, in `src/core/state.js`.
+
+`npm run format` formats the code.
+
+## Checks
+
+The checks fly the built game in a simulated browser. They need [Playwright](https://playwright.dev) with Chromium, which `npm install` does not add:
 
 ```bash
-OUT=/tmp node c1.cjs
+npm install --no-save playwright && npx playwright install chromium
 ```
+
+```bash
+npm run check
+```
+
+Pictures go to `tests/out/`. To run one check, use for example `node tests/c1.cjs` after a build.
 
 ## Status
 

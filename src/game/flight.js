@@ -1,0 +1,467 @@
+/* Flight model, landing and crashes */
+import * as THREE from 'three';
+import {
+  $,
+  PI,
+  V3,
+  abs,
+  calm,
+  clamp,
+  cos,
+  cp,
+  dq,
+  eul,
+  exp,
+  hypot,
+  lerp,
+  max,
+  min,
+  qi,
+  rnd,
+  sin,
+  ss,
+  tv,
+  tw,
+} from '../core/util.js';
+import { PL, S, ST, WIND, state } from '../core/state.js';
+import { say } from '../core/messages.js';
+import {
+  P,
+  arches,
+  city,
+  gAt,
+  groves,
+  hAt,
+  masts,
+  slope,
+  solids,
+  station,
+  towns,
+  wrap,
+} from '../world/terrain.js';
+import { U } from '../core/renderer.js';
+import { onPad, pad, stormEdge } from '../world/landing.js';
+import { Q } from '../aircraft/data.js';
+import { DN, dP, puff } from '../effects/dust.js';
+import { FN, fP } from '../effects/flares.js';
+import { ping, thump } from '../core/sound.js';
+import { shiftWorld } from '../effects/sand.js';
+
+export const G = 9.81;
+export function spawn() {
+  // near the station, facing it, with the ringed planet ahead
+  const d = V3(PL.x, 0, PL.z).normalize();
+  S.p.set(station.x - d.x * 1500, 0, station.z - d.z * 1500);
+  S.p.y = gAt(S.p.x, S.p.z) + (Q.jet ? 260 : 130);
+  S.v.copy(d).multiplyScalar(Q.v0);
+  S.q.setFromEuler(eul.set(0.03, Math.atan2(-d.x, -d.z), 0));
+  S.w.set(0, 0, 0);
+  S.pow = Q.jet ? 0.55 : 0.42;
+  S.landed = false;
+  S.hold = null;
+  S.out = S.mode = S.hm = S.th = 0;
+  S.effC = S.pow;
+}
+export const landMode = () => {
+  if (S.mode == 1) {
+    S.mode = 2;
+    say(S.landed ? 'Lifting off' : 'Leaving landing mode');
+  } else {
+    S.mode = 1;
+    say(S.landed ? 'Landing mode. Raise the power to lift off' : 'Landing mode: slowing to a hover');
+  }
+};
+export function step(dt, I) {
+  const wind = tw.copy(WIND).multiplyScalar(5 + 3 * sin(U.uTime.value * 0.21)),
+    [sx, sz] = slope(S.p.x, S.p.z, 20),
+    lo = exp(-S.agl / 170);
+  wind.y = clamp(wind.x * sx + wind.z * sz, -5, 6) * lo * 1.1;
+  const T = U.uTime.value,
+    sn = ST.near,
+    tb = (0.5 + 1.2 * lo + sn * 3.2) * (calm ? 0.3 : 1);
+  wind.multiplyScalar(1 + sn * (1.5 + 0.5 * sin(T * 0.9)));
+  wind.y += 7 * ST.i * exp(-(((stormEdge() - 120) / 260) ** 2)) * (S.p.y < 1150 ? 1 : 0);
+  wind.y += tb * 0.7 * sin(T * 2.3 + S.p.x * 0.01) * sin(T * 1.1 + S.p.z * 0.013);
+  if (S.landed) wind.set(0, 0, 0);
+  const air = S.v.clone().sub(wind),
+    V = air.length();
+  qi.copy(S.q).invert();
+  const vb = air.clone().applyQuaternion(qi);
+  const al = V > 3 ? Math.atan2(-vb.y, max(-vb.z, 0.01)) : 0,
+    be = V > 3 ? Math.atan2(vb.x, max(abs(vb.z), 0.01)) : 0,
+    fast = Q.jet ? 1 : ss(14, 42, -vb.z),
+    MASS = Q.mass,
+    A = $('assist').checked;
+  S.alpha = al;
+  S.ias = V;
+  S.fast = fast;
+  if (S.landed && S.mode == 0 && S.vc > 0) S.mode = 1;
+  if (Q.jet && A && !S.mode && !S.landed && V < 68) {
+    S.mode = 1;
+    say('Too slow for wing lift: landing mode is on');
+  }
+  if (S.mode == 2 && V > Q.vout) {
+    S.mode = 0;
+    S.out = 10;
+    S.pow = Q.cr;
+    S.effC = Q.cr;
+  }
+  const hT = S.mode && V < Q.vconv + (S.hm > 0 ? 25 : 0) ? 1 : 0;
+  S.hm += clamp(hT - S.hm, -dt / Q.tOut, dt / Q.tIn);
+  const hm = ss(0, 1, S.hm),
+    slow = S.mode == 1 && !hT;
+  S.brake = lerp(S.brake, slow || (S.mode == 1 && V > Q.vout) ? 1 : 0, 1 - exp(-dt * 2));
+  S.tuck = lerp(S.tuck, I.fold && !S.landed && !Q.jet && !S.mode ? 1 : 0, 1 - exp(-dt * (I.fold ? 5 : 3.2)));
+  const tk = S.tuck,
+    AREA = Q.area * (1 - 0.72 * tk) * clamp(-vb.z / max(V, 1));
+  // terrain look-ahead: the flight-path angle that clears the ground over the next 12 s
+  {
+    let n = -1;
+    const vh = hypot(S.v.x, S.v.z),
+      sp = max(vh, 28),
+      e = V3(0, 0, -1).applyQuaternion(S.q),
+      l = hypot(e.x, e.z) || 1,
+      dx = vh > 12 ? S.v.x / vh : e.x / l,
+      dz = vh > 12 ? S.v.z / vh : e.z / l,
+      cl = S.mode ? 20 : Q.jet ? 40 : 36;
+    if (A && !S.landed)
+      for (const t of [1, 2, 3.5, 5.5, 8, 12]) {
+        const d = sp * t,
+          g = gAt(S.p.x + dx * d, S.p.z + dz * d) + min(cl, cl * t * 0.4);
+        n = max(n, (g - S.p.y) / d);
+      }
+    S.tfa = Math.atan(n);
+  }
+  const climb = A && !S.mode && abs(I.pitch) < 0.05 ? clamp(S.tfa, 0, 0.42) : 0;
+  const pw =
+    (slow ? 0 : clamp(S.pow + climb * 1.5 + I.boost * (Q.jet ? 0.53 : 0.4), 0, Q.jet ? 1.53 : 1.25)) *
+    (1 - 0.14 * sn);
+  S.effC = lerp(S.effC, pw, 1 - exp(-dt * Q.spool));
+  S.eff = lerp(S.effC, S.th / Q.low, hm);
+  S.ab = Q.jet ? ss(1.02, 1.45, S.effC) * (1 - hm) : 0;
+  // air forces
+  const st = Q.st,
+    cl =
+      abs(al) < st
+        ? Q.c0 + Q.ca * al
+        : (Q.c0 + Q.ca * st * Math.sign(al)) * max(0.35, 1 - (abs(al) - st) * 2.2);
+  S.stall = ss(st - 0.04, st + 0.04, abs(al)) * ss(10, 22, V) * (1 - hm);
+  const q0 = 0.5 * 1.18 * V * V,
+    qd = q0 * AREA,
+    sweep = Q.jet ? 1 : 1 - 0.3 * S.sweep,
+    L = clamp(qd * cl * sweep, -3 * MASS * G, Q.gmax * MASS * G),
+    cd =
+      Q.cd0 +
+      Q.k * cl * cl +
+      0.9 * max(0, abs(al) - st) +
+      0.02 * S.gear +
+      Q.hcd * hm +
+      0.09 * S.brake +
+      (Q.jet ? 0.042 * ss(292, 345, V) : 0),
+    drag = q0 * Q.area * (1 - 0.45 * tk) * cd;
+  const F = V3(),
+    ad = V > 0.1 ? air.clone().divideScalar(V) : V3(),
+    rt = V3(1, 0, 0).applyQuaternion(S.q),
+    up = V3(0, 1, 0).applyQuaternion(S.q),
+    fw = V3(0, 0, -1).applyQuaternion(S.q);
+  F.addScaledVector(V3().crossVectors(rt, ad).normalize(), L)
+    .addScaledVector(ad, -drag)
+    .addScaledVector(rt, -qd * be * 0.75 * fast)
+    .addScaledVector(S.v, -(1 - fast) * 260 * (1 - hm));
+  // wingbeat thrust turns from lift at low speed to push at high speed; a jet always pushes along its nose in cruise
+  S.phase =
+    (S.phase || 0) +
+    dt * 2 * PI * (S.hz = lerp(Q.f0, Q.f1, min(S.eff, 1.1)) * (S.landed && S.eff < 0.06 ? 0 : 1));
+  S.hov = max(1 - fast, hm * 0.95);
+  S.amp = lerp(
+    S.amp,
+    Q.jet || (S.landed && S.eff < 0.08)
+      ? 0
+      : ss(0.02, 0.3, S.eff) * lerp(1, 0.5, 1 - S.hov) * (0.6 + 0.4 * S.eff),
+    1 - exp(-dt * 3),
+  );
+  const ang = Q.jet ? 0 : lerp(1.55, 0.06, fast),
+    lean = !Q.jet && A ? 1 / clamp(up.y, 0.8, 1) : 1,
+    Tm = S.effC * lerp(Q.low * lean, Q.fast, fast) * (1 - tk) * (1 - hm),
+    pulse = Q.jet ? 1 : 1 + 0.4 * cos(2 * S.phase) * S.amp; // a hovering stroke lifts twice per beat
+  F.addScaledVector(fw, Tm * cos(ang) * pulse).addScaledVector(up, Tm * sin(ang) * pulse);
+  if (A && !S.landed) {
+    const c = (1 - fast) * 1500 * (1 - hm);
+    F.y -= S.v.y * c;
+    const h = 0.36 * (1 - 0.8 * max(abs(I.pitch), abs(I.roll) * 0.5));
+    F.x -= S.v.x * c * h;
+    F.z -= S.v.z * c * h;
+  }
+  eul.setFromQuaternion(S.q);
+  const bank = eul.z,
+    pit = eul.x,
+    yaw = eul.y,
+    ga = Math.asin(clamp(S.v.y / max(S.v.length(), 1), -1, 1));
+  // landing mode: hold speed over the ground and rate of descent, as a helicopter pilot does with stick and collective
+  let hx = 0,
+    hy = 0,
+    hz = 0;
+  if (S.mode || hm > 0) {
+    const sy = sin(yaw),
+      cy = cos(yaw),
+      vf = -S.v.x * sy - S.v.z * cy,
+      vr = S.v.x * cy - S.v.z * sy,
+      dep = S.mode != 1,
+      vc = S.vc;
+    let vt = dep
+        ? S.agl < 70 || S.tfa > 0.04
+          ? 4.5 + clamp(S.tfa, 0, 0.3) * (Q.jet ? 17 : 22)
+          : 2.5
+        : vc > 0
+          ? 4.5 * vc
+          : vc < 0
+            ? max(7 * vc, -(0.8 + Q.snk * max(S.agl, 0)))
+            : 0,
+      tf = dep ? (S.agl < 9 ? 0 : lerp(Q.vout + 22, 7, ss(0.1, 0.3, S.tfa))) : -I.pitch * 15,
+      tr = dep ? 0 : I.roll * 9;
+    if (!dep && !vc && V > 12 && S.agl < 8 + V * 0.35) vt = 2.5;
+    const kk = 1 - exp(-dt * 2.4);
+    S.af = lerp(S.af, clamp((tf - vf) * 0.7, -Q.brk, dep ? Q.acc : Q.brk * 0.9), kk);
+    S.ar = lerp(S.ar, clamp((tr - vr) * 0.8, -3, 3), kk);
+    const az = clamp((vt - S.v.y) * 1.6, -3, 2.6),
+      ge = 1 + 0.16 * exp(-max(S.agl, 0) / 5),
+      need = S.landed && vt <= 0 ? 0 : max(0, MASS * (G + az) - F.y) / max(up.y, 0.7);
+    S.th = lerp(
+      S.th,
+      min(need, Q.low * ge * (1 - 0.14 * sn)),
+      1 - exp(-dt * (S.landed && vt <= 0 ? 1.6 : Q.hsp)),
+    );
+    F.addScaledVector(up, S.th * hm * pulse);
+    if (!S.landed) {
+      const ve = dep ? 1.05 : Q.vec;
+      F.x += (-sy * S.af + cy * S.ar) * MASS * ve * hm;
+      F.z += (-cy * S.af - sy * S.ar) * MASS * ve * hm;
+    }
+    const cap = q0 > 300 ? ((0.9 * MASS * G) / (q0 * Q.area) - Q.c0) / Q.ca + ga : 9,
+      lo2 = lerp(0.35, 1, ss(1, 7, S.agl)),
+      pT = min(
+        clamp(-Math.atan((S.af * (1 - Q.vec)) / G) * (Q.jet ? 1 : 1.25), -0.38, 0.38) * lo2 + Q.trim,
+        max(cap, -0.05),
+      ),
+      fl = lerp(-0.4, ga - 0.02, ss(9, 24, vf)),
+      bT = ((-S.ar * (1 - Q.vec)) / G) * lo2;
+    hx = clamp((max(pT, fl) - pit) * 2.8, -0.9, 0.9);
+    hz = clamp((bT - bank) * 3, -1.2, 1.2);
+    hy = -I.yaw * Q.yr * (S.landed ? 0 : 1);
+  } else {
+    S.th = S.effC * Q.fast * (Q.jet ? 0.6 : 1);
+    S.af = S.ar = 0;
+  }
+  F.y -= MASS * G;
+  const acc = F.divideScalar(MASS);
+  S.g =
+    acc
+      .clone()
+      .add(tv.set(0, G, 0))
+      .dot(up) / G;
+  // cruise attitude
+  const au = lerp(0.75, 1, fast);
+  let wp = Q.jet
+      ? I.pitch > 0
+        ? I.pitch * min(0.5, ((Q.gmax - 0.6) * G) / max(V, 60))
+        : I.pitch * min(0.35, (2.6 * G) / max(V, 60))
+      : I.pitch * lerp(0.8, 1.15, fast) * Q.rate,
+    wr = -I.roll * (Q.jet ? 3.3 * ss(40, 150, V) + 0.4 : 2.3 * au * Q.rate),
+    wy = -I.yaw * (Q.jet ? 0.16 : lerp(1.1 * Q.rate, 0.45, fast));
+  if (A) {
+    if (abs(I.roll) < 0.05) wr -= bank * lerp(1.6, Q.lev, fast) * (abs(bank) < 1.9 ? 1 : 0);
+    if (fast > 0.6) {
+      if (abs(I.pitch) > 0.05 || (S.hold === null && !(S.out > 0)) || cos(bank) < 0.25)
+        S.hold = clamp(ga, -1.2, 1.2);
+      else if (S.hold !== null)
+        wp +=
+          clamp(
+            (max(S.hold, climb > 0 ? climb + 0.03 : -9) - ga) * (climb > 0 ? 2.6 : 1.5),
+            -0.4,
+            climb > 0 ? 0.7 : 0.4,
+          ) *
+          cos(bank) *
+          (1 - tk);
+    } else {
+      S.hold = null;
+      if (abs(I.pitch) < 0.05) wp -= (pit - 0.02) * 1.3;
+    }
+    if (S.out > 0) {
+      S.out -= dt;
+      if (abs(I.pitch) > 0.05 || S.mode) S.out = 0;
+      else S.hold = S.out > 0 ? 0.13 : 0;
+    } // climb away after a vertical take-off
+    if (tk > 0.05) S.hold = 0; // wings open again: pull out to level flight
+    if (!Q.jet && fast < 1) {
+      const h = (1 - fast) ** 0.6;
+      wp = lerp(wp, (I.pitch * (I.pitch < 0 ? 0.46 : 0.32) - pit) * 3.4, h);
+      wr = lerp(wr, (-I.roll * 0.46 - bank) * 3.8, h);
+    }
+    if (al > Q.alim) wp -= (al - Q.alim) * 9 * fast;
+    if (al < -0.13) wp -= (al + 0.13) * 7 * fast;
+    if (bank && cos(bank) > 0.05) {
+      const r = (G * Math.tan(clamp(bank, -1.35, 1.35))) / max(V, 26),
+        u = V3(0, 1, 0).applyQuaternion(qi);
+      wp += r * u.x;
+      wy += r * u.y;
+    }
+  } else wp -= S.stall * 0.6;
+  wy -= be * 1.5 * fast;
+  wr += S.stall * sin(T * 7) * 0.5;
+  const wt = tv.set(lerp(wp, hx, hm), lerp(wy, hy, hm), lerp(wr, hz, hm)),
+    k = 1 - exp(-dt * Q.resp),
+    hv = Q.jet ? 0.35 : 1;
+  wt.x += tb * 0.02 * hv * sin(T * 3.1);
+  wt.z += tb * 0.035 * hv * sin(T * 2.2 + 1);
+  if (S.landed) wt.set(0, -I.yaw * 0.5 * ss(0, 1, V), 0);
+  S.ctl.lerp(tw.copy(wt).sub(S.w), 1 - exp(-dt * 14));
+  S.w.lerp(wt, k);
+  dq.setFromEuler(new THREE.Euler(S.w.x * dt, S.w.y * dt, S.w.z * dt, 'XYZ'));
+  S.q.multiply(dq).normalize();
+  S.v.addScaledVector(acc, dt);
+  S.p.addScaledVector(S.v, dt);
+  // ground
+  const gy = pad(S.p.x, S.p.z),
+    foot = Q.foot * S.gear + 0.9 * (1 - S.gear);
+  S.agl = S.p.y - foot - gy;
+  if (S.agl <= 0) {
+    const wet = hAt(S.p.x, S.p.z) < 0,
+      sl = hypot(...slope(S.p.x, S.p.z)),
+      h = hypot(S.v.x, S.v.z),
+      sink = -(S.v.y - (S.v.x * sx + S.v.z * sz) * 0.0);
+    if (!S.landed && (wet || sink > 6 || h > Q.run || sl > 0.55 || up.y < 0.8))
+      return crash(
+        wet
+          ? 'You ditched in the brine'
+          : sink > 6
+            ? 'You hit the ground too hard'
+            : h > Q.run
+              ? 'You touched down too fast'
+              : 'The ground is too steep to land',
+      );
+    if (!S.landed && S.gear > 0.8) {
+      S.landed = true;
+      S.sink = sink;
+      S.cv -= sink * 0.55;
+      thump(sink);
+      if (!S.mode) S.pow = S.effC = 0;
+      say((sink < 1.5 ? 'Soft landing, ' : 'Landed, ') + sink.toFixed(1) + ' m/s. Hold ↑ to lift off');
+      for (let i = 0; i < 40; i++) kick(3);
+    }
+    S.p.y = gy + foot;
+    S.agl = 0;
+    S.v.y = max(S.v.y, 0);
+    const fr = exp(-dt * (Q.jet && !S.mode ? 0.45 : 1.6));
+    S.v.x *= fr;
+    S.v.z *= fr;
+    const n = V3(-sx, 1, -sz).normalize();
+    if (onPad()) n.set(0, 1, 0);
+    dq.setFromUnitVectors(V3(0, 1, 0).applyQuaternion(S.q), n);
+    qi.identity().slerp(dq, 1 - exp(-dt * 5));
+    S.q.premultiply(qi);
+  } else if (S.agl > 0.6) S.landed = false;
+  for (const a of arches) {
+    const x = wrap(S.p.x - a.x),
+      z = wrap(S.p.z - a.z);
+    if (hypot(x, z) < 140 * a.s) {
+      const c = cos(a.a),
+        s = sin(a.a),
+        lx = (x * c - z * s) / a.s,
+        lz = (x * s + z * c) / a.s,
+        ly = (S.p.y - a.y) / a.s;
+      const e = hypot(lx / 78, (ly + 4) / 102);
+      if (ly > -10 && abs(e - 1) * 85 < 14 && abs(lz) < 15) return crash('You hit the arch');
+    }
+  }
+  for (const m of masts) {
+    const x = wrap(S.p.x - m.x),
+      z = wrap(S.p.z - m.z),
+      y = S.p.y - m.y;
+    if (hypot(x, z) < 2.4 && y < 58) return crash('You hit the mast');
+    if (!m.found && hypot(x, z) < 170 && abs(y - 30) < 170) {
+      m.found = true;
+      const n = masts.filter((q) => q.found).length;
+      ping();
+      say(
+        n == masts.length
+          ? 'All masts read. The whole desert is yours'
+          : m.name + ' mast read. ' + n + ' of ' + masts.length,
+      );
+    }
+  }
+  for (const o of solids)
+    if (
+      S.p.y < o.y &&
+      (o.b === undefined || S.p.y > o.b) &&
+      hypot(wrap(S.p.x - o.x), wrap(S.p.z - o.z)) < o.r + 1.5
+    )
+      return crash(o.m);
+  if (!city.seen && state.playing && hypot(wrap(S.p.x - city.x), wrap(S.p.z - city.z)) < 1300) {
+    city.seen = true;
+    say('Meridane. Fly in through a gate and land on the plaza');
+  }
+  for (const L of [towns, groves])
+    for (const o of L)
+      if (
+        !o.seen &&
+        state.playing &&
+        hypot(wrap(S.p.x - o.x), wrap(S.p.z - o.z)) < 650 &&
+        S.p.y - o.y < 600
+      ) {
+        o.seen = true;
+        say(L == towns ? o.name + ', a wind-tower town' : 'Glass grove: spires made by lightning');
+      }
+  // keep coordinates small: the world repeats
+  for (const c of ['x', 'z']) {
+    const o = S.p[c] < 0 ? P : S.p[c] >= P ? -P : 0;
+    if (o) {
+      S.p[c] += o;
+      cp[c] += o;
+      const k = c == 'x' ? 0 : 2;
+      for (let i = 0; i < DN; i++) dP[i * 3 + k] += o;
+      for (let i = 0; i < FN; i++) fP[i * 3 + k] += o;
+      shiftWorld(k, o);
+    }
+  }
+}
+export const kick = (k) => {
+  const a = rnd() * 6.3,
+    r = 3 + rnd() * 8,
+    x = S.p.x + cos(a) * r,
+    z = S.p.z + sin(a) * r;
+  puff(
+    x,
+    gAt(x, z) + 0.4,
+    z,
+    (cos(a) * (3 + rnd() * 5) * k) / 2 + S.v.x * 0.25,
+    1 + rnd() * 2.4,
+    (sin(a) * (3 + rnd() * 5) * k) / 2 + S.v.z * 0.25,
+    1.6 + rnd() * 1.8,
+    3 + rnd() * 4,
+  );
+};
+export const wash = (k) => {
+  const a = rnd() * 6.3,
+    r = 5 + rnd() * 7 + S.agl * 0.25,
+    x = S.p.x + cos(a) * r,
+    z = S.p.z + sin(a) * r,
+    v = 9 + rnd() * 9;
+  puff(
+    x,
+    pad(x, z) + 0.5,
+    z,
+    cos(a) * v * k,
+    1.5 + rnd() * 4 * k,
+    sin(a) * v * k,
+    1.8 + rnd() * 2,
+    3.5 + rnd() * 5,
+  );
+};
+function crash(t) {
+  say(t);
+  S.dead = 1.7;
+  for (let i = 0; i < 160; i++) kick(4);
+  $('fade').style.opacity = 1;
+  S.v.set(0, 0, 0);
+  S.mode = S.hm = 0;
+}

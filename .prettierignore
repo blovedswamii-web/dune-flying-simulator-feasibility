@@ -1,0 +1,5 @@
+archive/
+dist/
+node_modules/
+tests/
+package-lock.json
