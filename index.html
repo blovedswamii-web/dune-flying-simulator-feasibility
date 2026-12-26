@@ -5,7 +5,7 @@
     <title>Saltwind flight simulator</title>
     <meta
       name="claude:search"
-      content="Saltwind is a 3D flight simulator game with a cannon, guided missiles and practice targets. The player flies the Sirocco, a smooth silver ornithopter with sail wings, or an F-35B jet with a lift fan. Both hover and land vertically like a helicopter, over an original desert planet of apricot dunes, dark mesas, canyons and white salt pans under a ringed planet, with a round walled city to fly through and land in, and giant mining dredges. Keyboard, mouse, gamepad and touch controls, three camera views, four times of day, moving sandstorms with lightning, and eight weather masts to find."
+      content="Saltwind is a 3D flight simulator game with a cannon, guided missiles and practice targets. The player flies the Sirocco, a smooth silver ornithopter with eight black blade wings, or an F-35B jet with a lift fan. Both hover and land vertically like a helicopter, over an original desert planet of apricot dunes, dark mesas, canyons and white salt pans under a ringed planet, with a round walled city to fly through and land in, and giant mining dredges. Keyboard, mouse, gamepad and touch controls, three camera views, four times of day, moving sandstorms with lightning, and eight weather masts to find."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link
@@ -30,7 +30,7 @@
     <div id="msg" role="status"></div>
     <div id="bar" hidden>
       <button id="bcam">View</button><button id="btime">Time</button><button id="bland">Land</button
-      ><button id="bstorm">Storm</button><button id="bmenu">Menu</button>
+      ><button id="bstorm">Storm</button><button id="bchase">Chase</button><button id="bmenu">Menu</button>
     </div>
     <div id="touch" hidden>
       <div id="stick"><i></i></div>
@@ -42,7 +42,7 @@
       <div>
         <h1>Saltwind</h1>
         <p>
-          Choose the Sirocco, a smooth silver ornithopter with sail wings, an F-35B, or an F-22A. Over the
+          Choose the Sirocco, a smooth silver ornithopter with eight black blade wings, an F-35B, or an F-22A. Over the
           desert of Tevaar, fly through the city of Meridane, visit the giant dredges, find the eight weather
           masts, or just fly. Orrin is one shallow sea. You can land on the water, but every few minutes a
           wave more than 400 m high crosses it. Vael, a huge natural stone, floats above it all, with a runway
@@ -64,7 +64,11 @@
           <dt>G</dt>
           <dd>Landing mode on / off</dd>
           <dt>F</dt>
-          <dd>Sirocco: hold to fold wings and dive</dd>
+          <dd>Sirocco: hold to close the blades and dive</dd>
+          <dt>F + S</dt>
+          <dd>Jets: hold for post-stall flight (cobra)</dd>
+          <dt>N</dt>
+          <dd>Call a chase drone behind you</dd>
           <dt>C</dt>
           <dd>Change aircraft</dd>
           <dt>M</dt>

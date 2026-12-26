@@ -29,7 +29,8 @@ import { onPad, pad, stormEdge } from '../world/landing.js';
 import { strip } from '../world/runway.js';
 import { rings } from '../world/ground.js';
 import { NAV, craft, pilots, sunL } from '../aircraft/parts.js';
-import { GH, HC, HS, NC, NR, NS, body2, canP, fins, rams, sail, sails, tur } from '../aircraft/sirocco.js';
+import { body2, canP, fins, tur } from '../aircraft/sirocco.js';
+import { poseBlades } from '../aircraft/blades.js';
 import { fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
 import { jet4 } from '../aircraft/f22.js';
 import { Q, cock, dashT, dg, sideC, sideT } from '../aircraft/data.js';
@@ -201,71 +202,14 @@ function poseJet(dt) {
   Q.body.position.y = 0;
 }
 function poseSirocco(dt) {
-  const hov = clamp(S.hov) * (1 - S.tuck),
-    a = S.amp,
-    fo = max(S.fold, S.tuck, ss(80, 135, S.ias) * 0.28),
-    A0 = a * lerp(0.5, 1.02, hov) * (1 - fo * 0.7),
-    ld = clamp((S.g - 1) * 0.09, -0.12, 0.3),
-    c = S.ctl;
-  const span = 2 * PI * S.hz * clamp(dt, 0.008, 0.034) * 0.85,
-    bl = ss(0.1, 0.55, span * A0),
-    op = lerp(1, 0.17, bl); // copies across the shutter time make true motion blur
-  sails.forEach((W, k) => {
-    const s = k ? 1 : -1,
-      A = A0 * (1 + clamp(s * c.z * 0.16, -0.22, 0.22)),
-      mean =
-        hov * clamp(c.x * 0.16, -0.22, 0.22) +
-        hov * s * clamp(c.y * 0.12, -0.14, 0.14) +
-        (1 - hov) * clamp(s * c.z * 0.05, -0.12, 0.12);
-    W.forEach((m, i) => {
-      m.visible = !i || bl > 0.02;
-      if (!m.visible) return;
-      m.material.opacity = i ? op * bl : op;
-      const t = bl > 0.02;
-      if (m.material.transparent !== t) {
-        m.material.transparent = t;
-        m.material.depthWrite = !t;
-        m.material.needsUpdate = true;
-      }
-      sail(
-        m.geometry,
-        s,
-        (S.phase || 0) - ((span * i) / (GH - 1)) * (bl > 0.02 ? 1 : 0),
-        A,
-        hov,
-        mean,
-        fo,
-        ld,
-      );
-    });
-  });
+  poseBlades(dt);
   fins.forEach((g, i) =>
     g.quaternion.setFromAxisAngle(g.ax, clamp(-I.yaw * 0.45 + (i ? 1 : -1) * I.pitch * 0.3, -0.5, 0.5)),
   );
-  body2.position.y = 0.012 * cos(2 * (S.phase || 0)) * a;
+  body2.position.y = 0.008 * cos(2 * (S.phase || 0)) * S.amp;
   canP.rotation.x +=
     ((S.landed && state.playing && state.view != 1 ? 0.62 : 0) - canP.rotation.x) * (1 - exp(-dt * 1.6));
   tur.rotation.y = state.playing ? look.x : 0.5 * sin(U.uTime.value * 0.4);
-  const b0 = (NS + 1) * (NC + 1) + (HS + 1) * (HC + 1),
-    A3 = V3(),
-    B3 = V3(),
-    DD = V3(),
-    UP = V3(0, 1, 0);
-  rams.forEach((m, i) => {
-    const pa = sails[m.q > 0 ? 1 : 0][0].geometry.attributes.position.array,
-      k = (b0 + 3 * (NR + 1) + (i % 2 ? 2 : 5)) * 3;
-    B3.set(pa[k] + m.q * 1.75, pa[k + 1] + 0.52, pa[k + 2] - 0.5);
-    DD.copy(B3).sub(m.a);
-    const l = DD.length();
-    DD.divideScalar(l);
-    m.sl.quaternion.setFromUnitVectors(UP, DD);
-    m.rod.quaternion.copy(m.sl.quaternion);
-    const sl = min(0.8, l * 0.6);
-    m.sl.scale.y = sl;
-    m.sl.position.copy(m.a).addScaledVector(DD, sl / 2);
-    m.rod.scale.y = l;
-    m.rod.position.copy(m.a).addScaledVector(DD, l / 2);
-  });
 }
 let menuA = 0;
 export function camera(dt) {

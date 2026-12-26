@@ -4,7 +4,7 @@ import { I, K, S, look, state, tch } from '../core/state.js';
 import { say } from '../core/messages.js';
 import { Q, kind, setKind } from '../aircraft/data.js';
 import { popFlares } from '../effects/flares.js';
-import { WP, launch, nextTgt } from './weapons.js';
+import { WP, callBandit, launch, nextTgt } from './weapons.js';
 import { TIMES, setTime, tod } from '../world/time.js';
 import { hud } from '../core/post.js';
 import { toggleStorm } from '../world/storm.js';
@@ -38,6 +38,7 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyX') popFlares();
   if (e.code == 'KeyK') launch();
   if (e.code == 'KeyL') nextTgt();
+  if (e.code == 'KeyN') callBandit();
 });
 addEventListener('keyup', (e) => (K[e.code] = 0));
 addEventListener('blur', () => {
@@ -98,14 +99,14 @@ drag(
 drag(
   $('pow'),
   (x, y, i) => {
-    if (S.mode || S.landed) tch.t = abs(y) < 0.15 ? 0 : -y;
+    if (S.mode || S.landed || Q.heli) tch.t = abs(y) < 0.15 ? 0 : -y;
     else S.pow = clamp(0.5 - y * 0.62);
     if (S.landed && !S.mode && y < -0.2) S.mode = 1;
     i.style.top = 50 + clamp(y, -0.8, 0.8) * 50 + '%';
   },
   (i) => {
     tch.t = 0;
-    if (S.mode) i.style.top = '50%';
+    if (S.mode || Q.heli) i.style.top = '50%';
   },
 );
 let padB = [],
@@ -162,8 +163,12 @@ export function input(dt) {
   I.roll = lerp(I.roll, clamp(r, -1, 1), k);
   I.yaw = lerp(I.yaw, clamp(y, -1, 1), k);
   I.boost = lerp(I.boost, b, k);
+  const fl = Q.jet ? 'Post-stall' : 'Fold wings';
+  if ($('fold').textContent != fl) $('fold').textContent = fl;
   I.fold = K.KeyF || touchFold || (g && g.buttons[13].pressed) ? 1 : 0;
   WP.pad = g && g.buttons[11].pressed;
   S.vc = S.mode ? clamp(t + tch.t, -1, 1) : S.landed ? max(t, 0) : 0;
-  if (!S.mode && !S.landed) S.pow = clamp(S.pow + t * dt * 0.5);
+  S.col = Q.heli && !S.mode && !S.landed ? clamp(t + tch.t, -1, 1) : 0;
+  if (Q.heli && !S.mode && !S.landed && $('assist').checked) S.pow = clamp(S.effC);
+  else if (!S.mode && !S.landed) S.pow = clamp(S.pow + t * dt * 0.5);
 }

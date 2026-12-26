@@ -47,7 +47,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
 - **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
-- **Aircraft:** the Sirocco, an ornithopter with sail wings; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
+- **Aircraft:** the Sirocco, an ornithopter with four black blade wings on each side; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 
@@ -61,7 +61,9 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | ↑ / ↓ | Power up / down |
 | Space | Hold for full power (jets: afterburner) |
 | G | Landing mode on / off |
-| F | Sirocco: hold to fold the wings and dive |
+| F | Sirocco: hold to close the blades and dive |
+| F + S | Jets: hold for post-stall flight |
+| N | Call a chase drone behind you, or send it away |
 | C | Change aircraft |
 | M | Change world |
 | J | Hold to fire the cannon |
@@ -77,6 +79,20 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 **To land the F-22A:** it cannot hover. Fly toward the end of the runway, push G, and follow the squares. The throttle and the final flare are automatic. Hold ↑ for a take-off run.
 
 **To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other two aircraft hover, then hold ↓. Leave before the great wave arrives.
+
+**How the Sirocco flies:** like a helicopter. It leans to move: W to go forward, S to brake and then go backward, A and D to slide or turn, Q and E to turn on the spot. ↑ and ↓ climb and descend. Release the keys and it holds its speed and height. The blades fan out to brake, close behind the body in a dive (F), and fold on the ground.
+
+**Post-stall moves (jets, below about 800 km/h):**
+
+| Move | Keys |
+|---|---|
+| Cobra | Hold F + S until the nose is vertical, then W |
+| Pedal turn | F + S to raise the nose, release S, then hold F + E or Q |
+| J-turn | The same, but release all keys when the nose points back |
+| Tail slide | Fly straight up with low power, then hold F |
+| Tight loop | Hold F + S + Space |
+
+Release the keys and the jet lowers its nose and builds speed at full power. To practise, push N: a drone follows you. Do a cobra, let it fly past, then lock on.
 
 **How the jets fly:** they hold the bank angle when you release the keys. W and S command g. Below about 500 km/h, hold S for a high angle of attack: up to about 60° in the F-22A and 50° in the F-35B. Air density, thrust and wave drag change with height and Mach number.
 

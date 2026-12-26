@@ -176,7 +176,7 @@ function initTargets() {
   const mO = mat(0xd8641e, 0.6, 0.05),
     mH = mat(0x5d5346, 0.8, 0.25),
     mW = mat(0xd9d5ca, 0.6, 0.1);
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 6; i++) {
     const g = new THREE.Group(),
       b = new THREE.CapsuleGeometry(0.45, 3.6, 6, 16);
     b.rotateX(PI / 2);
@@ -222,7 +222,9 @@ function initTargets() {
     targets.push({
       g,
       air: 1,
-      name: 'Drone ' + (i + 1),
+      name: i < 5 ? 'Drone ' + (i + 1) : 'Chaser',
+      chase: i == 5,
+      off: i == 5,
       cx: station.x + sin(a) * R,
       cz: station.z - cos(a) * R,
       h: 260 + i * 70,
@@ -278,6 +280,68 @@ function initTargets() {
     });
   }
 }
+/* The chase drone: it comes in behind you and follows. It turns and brakes worse than you, so make it fly past. */
+export function callBandit() {
+  if (!state.playing || S.dead) return;
+  if (S.landed) return say('Take off first');
+  const t = targets.find((t) => t.chase),
+    f = V3(0, 0, -1).applyQuaternion(S.q).setY(0).normalize();
+  if (!t.off && !t.dead) {
+    t.off = true;
+    return say('The chase drone leaves');
+  }
+  Object.assign(t, { off: false, dead: 0, hp: t.H, st: 0, tm: 0, run: 0, bk: 0 });
+  t.p.copy(S.p).addScaledVector(f, -750);
+  t.p.y = max(S.p.y + 40, gAt(t.p.x, t.p.z) + 80);
+  t.v.copy(f).multiplyScalar(max(S.v.length(), 70) + 25);
+  say('Chase drone behind you, 750 m. Slow down hard and let it fly past');
+}
+function flyBandit(t, dt) {
+  const me = S.v.length(),
+    lo = Q.heli ? 34 : 95, // slowest speed of the drone
+    r = V3().copy(S.p).sub(t.p),
+    d = r.length(),
+    f = V3(0, 0, -1).applyQuaternion(S.q),
+    ahead = -r.dot(f), // positive: the drone is in front of you
+    v = max(t.v.length(), 1),
+    u = V3().copy(t.v).divideScalar(v);
+  t.tm += dt;
+  let want, sp;
+  if (t.run > 0) {
+    // it flew past: it runs and weaves, then comes back
+    t.run -= dt;
+    want = V3(u.x + 0.5 * cos(t.tm * 0.9) * -u.z, 0.12 * sin(t.tm * 0.7), u.z + 0.5 * cos(t.tm * 0.9) * u.x);
+    sp = max(lo + 25, Q.heli ? 58 : 150);
+    if (t.run <= 0) say('The chase drone turns back to you');
+  } else {
+    want = r.clone().addScaledVector(f, -140).addScaledVector(S.v, 0.6);
+    sp = clamp(me + (d - 260) * 0.09, lo, me + 60);
+    if (d < 900 && ahead > 30 && u.dot(f) > -0.2) {
+      t.run = 22;
+      t.passed = (t.passed || 0) + 1;
+      say('It flew past you. It is in front now');
+      WP.tgt = t;
+      WP.lock = 0;
+      WP.hold = 15;
+    }
+  }
+  // stay above the ground, and do not touch the player
+  const g = gAt(t.p.x + u.x * v * 2.5, t.p.z + u.z * v * 2.5) + 70;
+  want.normalize();
+  if (t.p.y < g) want.y = max(want.y, 0.35);
+  if (d < 45) want.addScaledVector(r, -1.5 / max(d, 1));
+  want.normalize();
+  const an = Math.acos(clamp(u.dot(want), -1, 1)),
+    mx = ((5.2 * 9.8) / v) * dt;
+  if (an > 1e-3) u.lerp(want, min(1, mx / an)).normalize();
+  const nv = v + clamp(sp - v, -6.5 * dt, 14 * dt);
+  const tr = V3().crossVectors(V3().copy(t.v).normalize(), u).y / max(dt, 1e-3);
+  t.bk = lerp(t.bk || 0, clamp((tr * v) / 14, -1.25, 1.25), 1 - exp(-dt * 3));
+  t.v.copy(u).multiplyScalar(nv);
+  t.p.addScaledVector(t.v, dt);
+  near3(t.p, t.p.x, t.p.z);
+  t.g.rotation.set(Math.asin(clamp(u.y, -1, 1)), Math.atan2(-u.x, -u.z), t.bk, 'YXZ');
+}
 const near3 = (o, x, z) => {
     o.x = S.p.x + wrap(x - S.p.x);
     o.z = S.p.z + wrap(z - S.p.z);
@@ -320,7 +384,9 @@ function damage(t, n) {
   if (WP.tgt == t) WP.tgt = null;
 }
 export const nextTgt = () => {
-  const L = targets.filter((t) => !t.dead && t.ang < 0.9 && t.d < 9000).sort((a, b) => a.ang - b.ang);
+  const L = targets
+    .filter((t) => !t.dead && !t.off && t.ang < 0.9 && t.d < 9000)
+    .sort((a, b) => a.ang - b.ang);
   if (!L.length) return say('No target ahead');
   WP.tgt = L[(L.indexOf(WP.tgt) + 1) % L.length];
   WP.lock = 0;
@@ -364,7 +430,17 @@ export function weaponTick(dt) {
       }
     }
     t.g.visible = !t.dead || !t.air;
-    if (t.air) {
+    if (t.chase) {
+      if (t.off || t.dead || S.dead) {
+        t.off = true;
+        t.dead = 0;
+        t.g.visible = false;
+        t.d = 1e9;
+        t.ang = 9;
+        continue;
+      }
+      if (live) flyBandit(t, dt);
+    } else if (t.air) {
       t.a += (75 / t.r) * dt;
       const x = t.cx + cos(t.a) * t.r,
         z = t.cz + sin(t.a) * t.r;
@@ -396,7 +472,7 @@ export function weaponTick(dt) {
   // seeker: picks the target nearest the nose, then needs 1.2 s to lock
   WP.hold = max(0, (WP.hold || 0) - dt);
   let c = WP.tgt;
-  if (c && (c.dead || c.ang > 1 || c.d > 9500)) c = null;
+  if (c && (c.dead || c.off || c.ang > (c.run > 0 ? 1.6 : 1) || c.d > 9500)) c = null;
   if (!WP.hold || !c)
     for (const t of targets) if (!t.dead && t.ang < 0.6 && t.d < 9000 && (!c || t.ang < c.ang - 0.09)) c = t;
   if (c != WP.tgt) {

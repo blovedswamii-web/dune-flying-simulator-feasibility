@@ -52,12 +52,12 @@ import { vortexTick } from './effects/vortex.js';
 import { setMap, worlds } from './game/maps.js';
 import { buildTerrain, rings } from './world/ground.js';
 import { craft } from './aircraft/parts.js';
-import { sails } from './aircraft/sirocco.js';
+import { blades, wingState } from './aircraft/blades.js';
 import { jet, noz } from './aircraft/f35.js';
 import { KIND, Q, kind, setKind } from './aircraft/data.js';
 import { flareTick, popFlares } from './effects/flares.js';
 import { mix } from './core/sound.js';
-import { WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
+import { callBandit, WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
 import { crests, devils, sandTick } from './effects/sand.js';
 import { dredgeTick, dredges } from './world/dredge.js';
 import { buildObjects } from './world/objects.js';
@@ -74,6 +74,7 @@ $('bmenu').onclick = pause;
 $('bcam').onclick = nextView;
 $('btime').onclick = nextTime;
 $('bstorm').onclick = toggleStorm;
+$('bchase').onclick = callBandit;
 $('bland').onclick = landMode;
 let last = 0,
   acc = 0,
@@ -234,7 +235,9 @@ async function boot(d) {
     hitCarrier,
     inStone,
     craft,
-    sails,
+    blades,
+    wingState,
+    callBandit,
     ST,
     callStorm,
     toggleStorm,

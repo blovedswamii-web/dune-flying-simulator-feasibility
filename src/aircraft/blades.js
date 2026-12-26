@@ -1,0 +1,241 @@
+/* The Sirocco's wings: four black blades on each side, on a ring hub.
+   Each blade beats, sweeps, turns about its length and bends. The mix depends on what the aircraft does. */
+import * as THREE from 'three';
+import { PI, V3, abs, clamp, cos, lerp, max, min, sin, ss } from '../core/util.js';
+import { S } from '../core/state.js';
+import { add, mDark, mSteel, mat } from './parts.js';
+import { body2 } from './sirocco.js';
+
+const LEN = 8.8,
+  GHOST = 9, // copies across the shutter time: motion blur
+  ROOT = [-1.55, -0.62, 0.32, 1.25], // along the body
+  HIGH = [0.66, 0.5, 0.66, 0.5];
+function bladeGeo(side) {
+  // a rotor blade: thin aerofoil, twisted, swept tip with a notch in the trailing edge
+  const pos = [],
+    col = [],
+    ix = [],
+    n = 34,
+    m = 12;
+  for (let i = 0; i <= n; i++) {
+    const t = i / n,
+      x = 0.9 + t * (LEN - 0.9),
+      ch =
+        lerp(0.34, 0.8, ss(0, 0.16, t)) *
+        (1 + 0.32 * ss(0.55, 0.88, t)) *
+        (1 - 0.72 * ss(0.9, 1, t)) *
+        (1 - 0.3 * ss(0.035, 0, abs(t - 0.8))),
+      z0 = -0.3 * sin(t * PI * 0.85) + 1.15 * max(0, t - 0.7) ** 1.6 * 4,
+      tw = lerp(0.2, -0.05, t),
+      th = lerp(0.17, 0.045, t);
+    const c =
+      t < 0.05
+        ? [0.42, 0.2, 0.1]
+        : t > 0.955
+          ? [0.42, 0.2, 0.1]
+          : abs(((t * 11) % 1) - 0.5) > 0.47
+            ? [0.05, 0.053, 0.058]
+            : [0.014, 0.015, 0.017];
+    for (let j = 0; j < m; j++) {
+      const a = (j / m) * 2 * PI,
+        u = (1 - cos(a)) / 2,
+        y = sin(a) * th * ch * 1.5 * (1 - u) ** 0.6,
+        z = (u - 0.3) * ch;
+      pos.push(side * x, y * cos(tw) - z * sin(tw), z0 + z * cos(tw) + y * sin(tw));
+      col.push(...(u < 0.08 && t > 0.3 ? [0.2, 0.205, 0.215] : j == 4 && t > 0.08 ? [0.05, 0.03, 0.022] : c)); // steel strip on the leading edge
+    }
+  }
+  for (let i = 0; i < n; i++)
+    for (let j = 0; j < m; j++) {
+      const a = i * m + j,
+        b = i * m + ((j + 1) % m);
+      side > 0 ? ix.push(a, b, a + m, b, b + m, a + m) : ix.push(a, a + m, b, b, a + m, b + m);
+    }
+  // grip: sleeve, collar and bearing
+  const part = (g, c) => {
+    const o = pos.length / 3,
+      p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      pos.push(p.getX(i), p.getY(i), p.getZ(i));
+      col.push(...c);
+    }
+    for (const k of g.index.array) ix.push(k + o);
+  };
+  const cyl = (r, l, x, c) => {
+    const g = new THREE.CylinderGeometry(r, r, l, 16);
+    g.rotateZ(PI / 2);
+    g.translate(side * x, 0, 0);
+    part(g, c);
+  };
+  cyl(0.115, 1.05, 0.55, [0.09, 0.092, 0.1]);
+  cyl(0.165, 0.16, 0.34, [0.34, 0.35, 0.37]);
+  cyl(0.15, 0.1, 0.72, [0.42, 0.2, 0.1]);
+  const g = new THREE.BoxGeometry(0.3, 0.08, 0.5);
+  g.translate(side * 0.86, 0, -0.05);
+  part(g, [0.07, 0.072, 0.08]);
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  out.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  out.setIndex(ix);
+  out.computeVertexNormals();
+  return out;
+}
+const bladeMat = (ghost) => {
+  const m = new THREE.MeshStandardMaterial({
+    vertexColors: true,
+    roughness: 0.34,
+    metalness: 0.6,
+    side: THREE.DoubleSide,
+    transparent: ghost,
+    depthWrite: !ghost,
+  });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = ('attribute float aBend;\n' + s.vertexShader).replace(
+      '#include <begin_vertex>',
+      `#include <begin_vertex>\nfloat bx=abs(position.x)/${LEN.toFixed(1)};transformed.y+=aBend*bx*bx;`,
+    );
+  };
+  return m;
+};
+export const blades = [-1, 1].map((side) => {
+  const make = (n, ghost) => {
+    const g = bladeGeo(side),
+      b = new THREE.InstancedBufferAttribute(new Float32Array(n), 1),
+      m = new THREE.InstancedMesh(g, bladeMat(ghost), n);
+    g.setAttribute('aBend', b);
+    m.frustumCulled = false;
+    m.castShadow = !ghost;
+    m.renderOrder = ghost ? 6 : 5;
+    body2.add(m);
+    return { m, b };
+  };
+  return { side, solid: make(4, false), ghost: make(4 * GHOST, true) };
+});
+// hub: a dark beam with a toothed ring at each root, and a ram from the hull to each grip
+const mBlk = mat(0x17191c, 0.42, 0.75),
+  rams = [],
+  rings = [];
+for (const q of [-1, 1]) {
+  const beam = add(body2, new THREE.CapsuleGeometry(0.2, 3.3, 8, 20), mBlk, q * 1.72, 0.55, -0.15);
+  beam.rotation.x = PI / 2;
+  ROOT.forEach((z, i) => {
+    const g = new THREE.Group();
+    g.position.set(q * 1.86, HIGH[i], z);
+    body2.add(g);
+    const r = new THREE.TorusGeometry(0.27, 0.055, 10, 32);
+    r.rotateY(PI / 2);
+    add(g, r, mSteel);
+    for (let k = 0; k < 10; k++) {
+      const a = (k / 10) * 2 * PI;
+      add(g, new THREE.BoxGeometry(0.09, 0.07, 0.07), mDark, 0, sin(a) * 0.33, cos(a) * 0.33);
+    }
+    add(g, new THREE.SphereGeometry(0.2, 18, 14), mBlk);
+    rings.push({ g, i, q });
+    const cyl = (rad, m) => {
+      const c = new THREE.CylinderGeometry(rad, rad, 1, 10);
+      c.translate(0, 0.5, 0);
+      return add(body2, c, m);
+    };
+    rams.push({ q, i, a: V3(q * 1.5, -0.12, z + 0.12), sl: cyl(0.06, mBlk), rod: cyl(0.03, mSteel) });
+  });
+}
+/* Wing shape for each kind of flight: sweep of the four blades (back is positive), stroke, height, pitch */
+const HOVER = { sw: [-0.6, -0.2, 0.2, 0.6], A: 0.46, fa: 0.16, up: 0.1, al: 0.2, ph: PI },
+  CRUISE = { sw: [0.06, 0.24, 0.44, 0.66], A: 0.27, fa: 0.05, up: 0.07, al: 0.1, ph: 1.9 },
+  BRAKE = { sw: [-1.02, -0.36, 0.34, 1.0], A: 0.34, fa: 0.1, up: 0.4, al: 0.95, ph: 0.4 },
+  CLIMB = { sw: [-0.42, -0.14, 0.16, 0.44], A: 0.66, fa: 0.1, up: 0.06, al: 0.26, ph: 0 },
+  DIVE = { sw: [1.6, 1.64, 1.68, 1.72], A: 0, fa: 0, up: 0.1, al: 0, ph: 0 },
+  PARK = { sw: [0.95, 1.1, 1.24, 1.38], A: 0, fa: 0, up: -0.09, al: 0.02, ph: 0 };
+const cur = { sw: [...HOVER.sw], A: 0, fa: 0, up: 0, al: 0, ph: PI },
+  act = { br: 0, cl: 0 },
+  M = new THREE.Matrix4(),
+  R = new THREE.Matrix4(),
+  X = new THREE.Matrix4(),
+  tip = V3(),
+  dir = V3(),
+  UP = V3(0, 1, 0);
+export const wingState = { cur, act };
+function place(o, n, side, i, p, k) {
+  // k = how the pilot's commands change this blade
+  const f = side * (cur.up + k.up + cur.A * k.A * sin(p) + (S.tuck > 0.02 ? (1.5 - i) * 0.075 * S.tuck : 0)),
+    s = -side * (cur.sw[i] + k.sw + cur.fa * cos(p)),
+    a = cur.al + k.al + cur.A * 0.75 * cos(p - 0.3);
+  M.makeRotationY(s)
+    .multiply(R.makeRotationZ(f))
+    .multiply(X.makeRotationX(clamp(a, -1.2, 1.3)));
+  M.setPosition(side * 1.86, HIGH[i], ROOT[i]);
+  o.m.setMatrixAt(n, M);
+  // the tip lags behind the root and lifts under load
+  o.b.array[n] = -cur.A * k.A * 1.5 * sin(p - 0.75) * 0.9 + k.ld - (S.landed && S.eff < 0.1 ? 0.55 : 0);
+}
+export function poseBlades(dt) {
+  const k = 1 - Math.exp(-dt * 7),
+    V = S.ias,
+    hv = clamp(S.hov);
+  act.br = lerp(act.br, S.landed ? 0 : S.flare || 0, k);
+  act.cl = lerp(act.cl, S.landed ? 0 : ss(2, 9, S.v.y) * ss(0.45, 0.7, S.eff), k);
+  const w = [
+    [HOVER, hv],
+    [CRUISE, 1 - hv],
+  ];
+  const mix = (f) => {
+    let v = f(w[0][0]) * w[0][1] + f(w[1][0]) * w[1][1];
+    v = lerp(v, f(CLIMB), act.cl * 0.8);
+    v = lerp(v, f(BRAKE), act.br);
+    v = lerp(v, f(DIVE), S.tuck);
+    return lerp(v, f(PARK), S.fold);
+  };
+  const g = 1 - Math.exp(-dt * 9);
+  for (let i = 0; i < 4; i++)
+    cur.sw[i] = lerp(
+      cur.sw[i],
+      mix((m) => m.sw[i]),
+      g,
+    );
+  for (const n of ['A', 'fa', 'up', 'al', 'ph'])
+    cur[n] = lerp(cur[n], mix((m) => m[n]) * (n == 'A' || n == 'fa' ? min(1, S.amp * 1.25) : 1), g);
+  const span = 2 * PI * S.hz * clamp(dt, 0.008, 0.034) * 0.8,
+    bl = ss(0.12, 0.6, span * cur.A),
+    c = S.ctl,
+    live = (1 - S.tuck) * (1 - S.fold),
+    ld = clamp((S.g - 1) * 0.22, -0.3, 0.75) * live;
+  for (const { side, solid, ghost } of blades) {
+    // roll: one side beats harder. Yaw: one side reaches forward, the other back. Pitch: front and rear pairs differ
+    const roll = clamp(side * c.z * 0.22, -0.4, 0.4) * live,
+      yaw = clamp(side * c.y * 0.3, -0.34, 0.34) * live * (0.35 + 0.65 * hv),
+      bank = clamp(side * S.bankC * 0.22, -0.2, 0.2) * live * (1 - hv);
+    ghost.m.visible = bl > 0.03;
+    ghost.m.material.opacity = (0.2 * bl) / (1 + bl);
+    for (let i = 0; i < 4; i++) {
+      const fr = i < 2 ? 1 : -1,
+        cmd = {
+          A: 1 + roll,
+          up: roll * 0.16 + fr * clamp(c.x * 0.1, -0.14, 0.14) * live,
+          sw: yaw + bank,
+          al: roll * 0.35 + fr * clamp(c.x * 0.2, -0.25, 0.25) * live,
+          ld,
+        },
+        p = (S.phase || 0) - i * cur.ph;
+      place(solid, i, side, i, p, cmd);
+      if (ghost.m.visible)
+        for (let j = 0; j < GHOST; j++)
+          place(ghost, i * GHOST + j, side, i, p - (span * (j + 0.5)) / GHOST, cmd);
+    }
+    for (const o of [solid, ghost]) o.m.instanceMatrix.needsUpdate = o.b.needsUpdate = true;
+  }
+  for (const r of rings) r.g.rotation.x += dt * S.hz * 1.6 * (r.i % 2 ? -1 : 1) * min(1, S.amp * 2);
+  for (const r of rams) {
+    blades[r.q > 0 ? 1 : 0].solid.m.getMatrixAt(r.i, M);
+    tip.set(r.q * 0.8, -0.05, 0).applyMatrix4(M);
+    dir.copy(tip).sub(r.a);
+    const l = dir.length();
+    dir.divideScalar(l);
+    r.sl.quaternion.setFromUnitVectors(UP, dir);
+    r.rod.quaternion.copy(r.sl.quaternion);
+    r.sl.position.copy(r.a);
+    r.rod.position.copy(r.a);
+    r.sl.scale.y = l * 0.58;
+    r.rod.scale.y = l;
+  }
+  return V;
+}
