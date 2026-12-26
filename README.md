@@ -47,7 +47,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
 - **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
-- **Aircraft:** the Sirocco, an ornithopter with four black blade wings on each side; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
+- **Aircraft:** the Sirocco, a black combat ornithopter shaped like a dragonfly, with four slim blades on each side that beat as one wave; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 

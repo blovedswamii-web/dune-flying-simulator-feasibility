@@ -16,4 +16,8 @@ require('./util.cjs')([
 ['b_divepic',air+"lift(1900,55);run(1);K.KeyF=1;run(3.2);near([-9,6,15],52);return S.tuck"],
 ['b_turnpic',air+"lift(900,65);run(1);K.KeyD=1;run(3);near([-9,5,14],52);return S.bankC"],
 ['b_gopic',air+"lift(900,30);K.KeyW=1;run(2);near([-15,2,3],50);return pit()"],
-['b_park',"const s=SW.station;S.dead=0;for(const k in K)K[k]=0;S.p.set(s.x,s.y+2.6,s.z);S.v.set(0,0,0);S.q.set(0,0,0,1);S.mode=0;S.landed=true;run(6);near([-9,5,14],52);return st()"]]);
+['b_front',air+"document.getElementById('hud').style.opacity=0;lift(900);run(4);near([-6,3,-13],44);return 1"],
+['b_topd',air+"lift(1900,55);run(1);K.KeyF=1;run(3);near([0,16,3],55);return S.tuck"],
+['b_wave',air+"lift(900);run(4);near([-12,4,9],48);return 1"],
+['b_cock',air+"lift(900,40);run(2);SW.view(1);document.getElementById('hud').style.opacity=1;for(let i=0;i<30;i++){run(.05);SW.drawHud(.05)}return 1"],
+['b_park',"SW.view(0);const s=SW.station;S.dead=0;for(const k in K)K[k]=0;S.p.set(s.x,s.y+2.6,s.z);S.v.set(0,0,0);S.q.set(0,0,0,1);S.mode=0;S.landed=true;run(6);near([-9,5,14],52);return st()"]]);

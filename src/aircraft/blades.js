@@ -6,10 +6,12 @@ import { S } from '../core/state.js';
 import { add, mDark, mSteel, mat } from './parts.js';
 import { body2 } from './sirocco.js';
 
-const LEN = 8.8,
+const LEN = 9.2,
   GHOST = 9, // copies across the shutter time: motion blur
-  ROOT = [-1.55, -0.62, 0.32, 1.25], // along the body
-  HIGH = [0.66, 0.5, 0.66, 0.5];
+  ROOT = [-1.3, -0.78, -0.26, 0.26], // along the body: a tight row
+  RX = 1.3,
+  SPAN = [0.96, 1, 1, 0.94],
+  HIGH = [0.74, 0.68, 0.74, 0.68];
 function bladeGeo(side) {
   // a rotor blade: thin aerofoil, twisted, swept tip with a notch in the trailing edge
   const pos = [],
@@ -20,29 +22,25 @@ function bladeGeo(side) {
   for (let i = 0; i <= n; i++) {
     const t = i / n,
       x = 0.9 + t * (LEN - 0.9),
-      ch =
-        lerp(0.34, 0.8, ss(0, 0.16, t)) *
-        (1 + 0.32 * ss(0.55, 0.88, t)) *
-        (1 - 0.72 * ss(0.9, 1, t)) *
-        (1 - 0.3 * ss(0.035, 0, abs(t - 0.8))),
-      z0 = -0.3 * sin(t * PI * 0.85) + 1.15 * max(0, t - 0.7) ** 1.6 * 4,
+      ch = lerp(0.2, 0.36, ss(0, 0.2, t)) * (1 + 0.16 * ss(0.5, 0.85, t)) * (1 - 0.8 * ss(0.86, 1, t) ** 1.5),
+      z0 = -0.16 * sin(t * PI * 0.9) + 0.9 * max(0, t - 0.72) ** 1.7 * 4,
       tw = lerp(0.2, -0.05, t),
-      th = lerp(0.17, 0.045, t);
-    const c =
-      t < 0.05
-        ? [0.42, 0.2, 0.1]
-        : t > 0.955
-          ? [0.42, 0.2, 0.1]
-          : abs(((t * 11) % 1) - 0.5) > 0.47
-            ? [0.05, 0.053, 0.058]
-            : [0.014, 0.015, 0.017];
+      th = lerp(0.2, 0.06, t);
+    const c = abs(((t * 11) % 1) - 0.5) > 0.47 ? [0.04, 0.045, 0.05] : [0.012, 0.014, 0.016];
     for (let j = 0; j < m; j++) {
       const a = (j / m) * 2 * PI,
         u = (1 - cos(a)) / 2,
         y = sin(a) * th * ch * 1.5 * (1 - u) ** 0.6,
         z = (u - 0.3) * ch;
       pos.push(side * x, y * cos(tw) - z * sin(tw), z0 + z * cos(tw) + y * sin(tw));
-      col.push(...(u < 0.08 && t > 0.3 ? [0.2, 0.205, 0.215] : j == 4 && t > 0.08 ? [0.05, 0.03, 0.022] : c)); // steel strip on the leading edge
+      // steel on the leading edge, and near the tip the teal cell that a dragonfly wing has there
+      col.push(
+        ...(t > 0.85 && t < 0.89 && u < 0.45
+          ? [0.02, 0.17, 0.165]
+          : u < 0.08 && t > 0.3
+            ? [0.14, 0.15, 0.16]
+            : c),
+      );
     }
   }
   for (let i = 0; i < n; i++)
@@ -67,10 +65,10 @@ function bladeGeo(side) {
     g.translate(side * x, 0, 0);
     part(g, c);
   };
-  cyl(0.115, 1.05, 0.55, [0.09, 0.092, 0.1]);
-  cyl(0.165, 0.16, 0.34, [0.34, 0.35, 0.37]);
-  cyl(0.15, 0.1, 0.72, [0.42, 0.2, 0.1]);
-  const g = new THREE.BoxGeometry(0.3, 0.08, 0.5);
+  cyl(0.08, 1.05, 0.55, [0.09, 0.092, 0.1]);
+  cyl(0.12, 0.14, 0.34, [0.2, 0.21, 0.22]);
+  cyl(0.105, 0.08, 0.72, [0.03, 0.25, 0.24]);
+  const g = new THREE.BoxGeometry(0.3, 0.07, 0.3);
   g.translate(side * 0.86, 0, -0.05);
   part(g, [0.07, 0.072, 0.08]);
   const out = new THREE.BufferGeometry();
@@ -116,37 +114,38 @@ const mBlk = mat(0x17191c, 0.42, 0.75),
   rams = [],
   rings = [];
 for (const q of [-1, 1]) {
-  const beam = add(body2, new THREE.CapsuleGeometry(0.2, 3.3, 8, 20), mBlk, q * 1.72, 0.55, -0.15);
+  const beam = add(body2, new THREE.CapsuleGeometry(0.17, 2.0, 8, 20), mBlk, q * (RX - 0.12), 0.66, -0.52);
   beam.rotation.x = PI / 2;
   ROOT.forEach((z, i) => {
     const g = new THREE.Group();
-    g.position.set(q * 1.86, HIGH[i], z);
+    g.position.set(q * RX, HIGH[i], z);
     body2.add(g);
-    const r = new THREE.TorusGeometry(0.27, 0.055, 10, 32);
+    const r = new THREE.TorusGeometry(0.19, 0.038, 10, 32);
     r.rotateY(PI / 2);
     add(g, r, mSteel);
     for (let k = 0; k < 10; k++) {
       const a = (k / 10) * 2 * PI;
-      add(g, new THREE.BoxGeometry(0.09, 0.07, 0.07), mDark, 0, sin(a) * 0.33, cos(a) * 0.33);
+      add(g, new THREE.BoxGeometry(0.06, 0.045, 0.045), mDark, 0, sin(a) * 0.23, cos(a) * 0.23);
     }
-    add(g, new THREE.SphereGeometry(0.2, 18, 14), mBlk);
+    add(g, new THREE.SphereGeometry(0.14, 18, 14), mBlk);
     rings.push({ g, i, q });
     const cyl = (rad, m) => {
       const c = new THREE.CylinderGeometry(rad, rad, 1, 10);
       c.translate(0, 0.5, 0);
       return add(body2, c, m);
     };
-    rams.push({ q, i, a: V3(q * 1.5, -0.12, z + 0.12), sl: cyl(0.06, mBlk), rod: cyl(0.03, mSteel) });
+    rams.push({ q, i, a: V3(q * 1.42, 0.16, z + 0.06), sl: cyl(0.045, mBlk), rod: cyl(0.022, mSteel) });
   });
 }
 /* Wing shape for each kind of flight: sweep of the four blades (back is positive), stroke, height, pitch */
-const HOVER = { sw: [-0.6, -0.2, 0.2, 0.6], A: 0.46, fa: 0.16, up: 0.1, al: 0.2, ph: PI },
-  CRUISE = { sw: [0.06, 0.24, 0.44, 0.66], A: 0.27, fa: 0.05, up: 0.07, al: 0.1, ph: 1.9 },
-  BRAKE = { sw: [-1.02, -0.36, 0.34, 1.0], A: 0.34, fa: 0.1, up: 0.4, al: 0.95, ph: 0.4 },
-  CLIMB = { sw: [-0.42, -0.14, 0.16, 0.44], A: 0.66, fa: 0.1, up: 0.06, al: 0.26, ph: 0 },
-  DIVE = { sw: [1.6, 1.64, 1.68, 1.72], A: 0, fa: 0, up: 0.1, al: 0, ph: 0 },
-  PARK = { sw: [0.95, 1.1, 1.24, 1.38], A: 0, fa: 0, up: -0.09, al: 0.02, ph: 0 };
-const cur = { sw: [...HOVER.sw], A: 0, fa: 0, up: 0, al: 0, ph: PI },
+// Small steps in phase (ph) make the four blades beat as one wave that runs from front to back
+const HOVER = { sw: [-0.27, -0.09, 0.09, 0.27], A: 0.5, fa: 0.13, up: 0.1, al: 0.16, ph: 0.5 },
+  CRUISE = { sw: [0.16, 0.27, 0.38, 0.49], A: 0.26, fa: 0.05, up: 0.07, al: 0.08, ph: 0.42 },
+  BRAKE = { sw: [-0.72, -0.24, 0.24, 0.72], A: 0.32, fa: 0.08, up: 0.4, al: 0.95, ph: 0.25 },
+  CLIMB = { sw: [-0.18, -0.06, 0.06, 0.18], A: 0.68, fa: 0.08, up: 0.06, al: 0.22, ph: 0 },
+  DIVE = { sw: [1.6, 1.61, 1.62, 1.63], A: 0, fa: 0, up: 0.05, al: 0, ph: 0 },
+  PARK = { sw: [1.2, 1.27, 1.34, 1.41], A: 0, fa: 0, up: -0.05, al: 0.02, ph: 0 };
+const cur = { sw: [...HOVER.sw], A: 0, fa: 0, up: 0, al: 0, ph: 0.5 },
   act = { br: 0, cl: 0 },
   M = new THREE.Matrix4(),
   R = new THREE.Matrix4(),
@@ -157,16 +156,17 @@ const cur = { sw: [...HOVER.sw], A: 0, fa: 0, up: 0, al: 0, ph: PI },
 export const wingState = { cur, act };
 function place(o, n, side, i, p, k) {
   // k = how the pilot's commands change this blade
-  const f = side * (cur.up + k.up + cur.A * k.A * sin(p) + (S.tuck > 0.02 ? (1.5 - i) * 0.075 * S.tuck : 0)),
+  const f = side * (cur.up + k.up + cur.A * k.A * sin(p) + (S.tuck > 0.02 ? (1.5 - i) * 0.035 * S.tuck : 0)),
     s = -side * (cur.sw[i] + k.sw + cur.fa * cos(p)),
     a = cur.al + k.al + cur.A * 0.75 * cos(p - 0.3);
   M.makeRotationY(s)
     .multiply(R.makeRotationZ(f))
     .multiply(X.makeRotationX(clamp(a, -1.2, 1.3)));
-  M.setPosition(side * 1.86, HIGH[i], ROOT[i]);
+  M.scale(dir.set(SPAN[i], 1, 1));
+  M.setPosition(side * RX, HIGH[i], ROOT[i]);
   o.m.setMatrixAt(n, M);
   // the tip lags behind the root and lifts under load
-  o.b.array[n] = -cur.A * k.A * 1.5 * sin(p - 0.75) * 0.9 + k.ld - (S.landed && S.eff < 0.1 ? 0.55 : 0);
+  o.b.array[n] = -cur.A * k.A * 1.5 * sin(p - 0.75) * 0.9 + k.ld - (S.landed && S.eff < 0.1 ? 0.45 : 0);
 }
 export function poseBlades(dt) {
   const k = 1 - Math.exp(-dt * 7),
