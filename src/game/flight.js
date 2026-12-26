@@ -61,7 +61,7 @@ export function spawn() {
   if (state.sea) {
     // west of Vael, with the great wave behind
     const e = strip();
-    S.p.set(e.x - 3600, 0, e.z + 420);
+    S.p.set(e.x - 3600, 0, e.z + 1500);
     d.set(1, 0, 0);
     BIG.x0 = S.p.x - 5200 - BIG.v * U.uTime.value;
   }

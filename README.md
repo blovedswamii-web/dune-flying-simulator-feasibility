@@ -8,7 +8,7 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 |---|---|
 | ![Meridane behind its rock reef](docs/desert.jpg) | ![The Sirocco ornithopter](docs/sirocco.jpg) |
 
-| Vael, the floating carrier on Orrin | The F-22A with its afterburner |
+| Vael, the floating stone of Orrin | The F-22A with its afterburner |
 |---|---|
 | ![Vael above the sea](docs/vael.jpg) | ![The F-22A with its afterburner lit](docs/f22.jpg) |
 
@@ -46,7 +46,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Meridane:** a walled city that you can fly through and land in.
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
-- **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a broken stone ring that floats 1,000 m above the sea, with a landing blade through its centre. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
+- **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
 - **Aircraft:** the Sirocco, an ornithopter with sail wings; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
@@ -123,4 +123,4 @@ Flight, landing, storm and weapon checks pass in a simulated browser. Frame rate
 
 ## Credits
 
-Saltwind is an independent project. Its worlds, city, machines, the carrier Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines, the floating stone Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

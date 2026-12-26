@@ -1,10 +1,11 @@
 /* Orrin: one shallow sea over sand banks, and the spray of the great wave */
 import * as THREE from 'three';
-import { rnd } from '../core/util.js';
+import { clamp, rnd } from '../core/util.js';
 import { S, state } from '../core/state.js';
 import { COMMON, U, cam, scene } from '../core/renderer.js';
 import { rings } from './ground.js';
-import { SEA_GLSL, bigA, bigU, seaAt, seaU } from './waves.js';
+import { SEA_GLSL, bigA, bigU, seaAt, seaU, uWash } from './waves.js';
+import { STRIP } from './runway.js';
 import { CN, cP, cV } from '../effects/sand.js';
 
 const vert = `precision highp float;uniform vec3 uLev,uCam;varying vec3 vW;${SEA_GLSL}
@@ -15,17 +16,23 @@ void main(){vec2 g=position.xz;float e=max(abs(g.x),abs(g.y))/128.;g-=mod(g,2.)*
 const frag =
   COMMON +
   SEA_GLSL +
-  `uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;
+  `uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;uniform vec4 uRip[14];uniform vec2 uAn,uStone;uniform vec3 uWash;varying vec3 vW;
 float lodP;vec3 nl(vec2 p,float s){return textureLod(uNoise,p/s,max(lodP-log2(s),0.)).rgb;} // for use inside branches
 void main(){vec2 p=vW.xz;float D=length(vW-uCam),u;lodP=8.+log2(max(.5*(length(dFdx(p))+length(dFdy(p))),1e-4));vec3 V=(uCam-vW)/D,B=big(p,u);vec2 s=B.yz;float sw=0.;
  for(int i=0;i<6;i++){vec4 w=uSw[i];float l=6.2832/length(w.xy),a=dot(w.xy,p)-w.w,f=1.-smoothstep(l*22.,l*60.,D);s+=w.xy*w.z*cos(a)*f;sw+=w.z*sin(a)*f;}
  float T=uTime,wall=smoothstep(.12,.8,length(B.yz));
  // wavelets from 32 m down to 12 cm. Small ones fade with distance and turn into a wider sun glint
- vec2 r=(nz(p+T*vec2(3.,1.2),256.).rg-.5)*.035+(nz(p-T*vec2(.9,1.6),64.).gr-.5)*.07+(nz(p+T*vec2(1.1,.5),16.).rg-.5)*.13+(nz(p.yx-T*vec2(.35,.6),8.).gr-.5)*.12;
- if(D<500.)r+=(nl(p+T*vec2(.3,-.22),2.).rg-.5)*.15+(nl(p-T*vec2(.12,.2),1.).gr-.5)*.10;
+ vec2 r=(nz(p+T*vec2(3.,1.2),256.).rg-.5)*.035+(nz(p-T*vec2(.9,1.6),64.).gr-.5)*.07;
+ float nr=1.-smoothstep(35.,170.,D),lost=.0;r+=((nz(p+T*vec2(1.1,.5),16.).rg-.5)*.13+(nz(p.yx-T*vec2(.35,.6),8.).gr-.5)*.12)*(1.-.72*nr);
+ // close view: real ripples, each with its own direction and speed. A ripple too small to see becomes roughness.
+ vec2 wq=vec2(0.);float g1=1.,g2=1.;if(nr>0.){wq=(textureLod(uNoise,p/64.,4.).rg-.5)*4.;g1=.45+1.1*nl(p-T*vec2(1.6,.7),128.).r;g2=.25+1.5*nl(p+T*vec2(.9,-.5),32.).g;
+  vec2 o=p-uAn+wq,rs=vec2(0.);float fp=exp2(lodP-8.);for(int i=0;i<14;i++){vec4 w=uRip[i];float k=length(w.xy),f=1.-smoothstep(.12,.42,fp*k*.159),a,A=w.z*(i<6?g1:g2);if(f<=0.){lost+=A*A*.4;continue;}a=dot(w.xy,o)+w.w;rs+=w.xy/k*A*1.9*exp(sin(a)-1.)*cos(a)*f;lost+=A*A*(1.-f)*.4;}
+  if(uWash.z>.01){vec2 dv=p-uWash.xy;float d=length(dv);if(d<70.)rs+=dv/max(d,.5)*uWash.z*.34*sin(d*2.6-T*9.+nl(p,8.).r*3.)*exp(-d/17.)*smoothstep(1.,4.,d);}
+  r+=rs*nr;}
  r*=.75+.6*nz(p+T*vec2(4.,1.7),1024.).g; // gusts
  vec3 n=normalize(vec3(-s.x-r.x,1.,-s.y-r.y)),n0=normalize(vec3(-B.y,1.,-B.z));
  float lit=stormSh(vW);vec4 mc=uMaskM*vec4(vW,1.);vec2 mu=mc.xy*.5+.5;if(all(greaterThan(mu,vec2(0.)))&&all(lessThan(mu,vec2(1.))))lit*=1.-textureLod(uMask,mu,uMaskL).r*.6;
+ {vec2 k=p+uSun.xz/max(uSun.y,.1)*(860.-vW.y)-uStone;k-=P*floor(k/P+.5);float e=length(k/vec2(960.,440.))+(textureLod(uNoise,k/1024.,3.).r-.5)*.8;lit*=1.-.85*(1.-smoothstep(.86,1.04,e));} // shadow of the floating stone
  if(abs(u)<3600.&&D<14000.){float k=1.,s0=1./cosh(clamp(u/(u>0.?330.:900.),-20.,20.)),A=B.x/max(s0*s0,1e-4);if(A<700.)for(int i=1;i<7;i++){float t=float(i*i)*46.,v=u+uSun.x*t,c=1./cosh(clamp(v/(v>0.?330.:900.),-20.,20.));k=min(k,1.-smoothstep(-14.,22.,A*c*c-vW.y-uSun.y*t));}lit*=mix(.06,1.,k);}
  float rd=clamp(B.x/420.,0.,1.);
  vec3 E=(uSunE*lit*max(uSun.y*.8+.2,0.)+amb(vec3(0.,1.,0.))*3.14)/3.14;
@@ -38,15 +45,17 @@ void main(){vec2 p=vW.xz;float D=length(vW-uCam),u;lodP=8.+log2(max(.5*(length(d
  float bw=dot(vec2(12300.,4100.),fwidth(p))/P,ca=0.;
  if(bw<.45&&dep<12.){float bx=fract(dot(q,vec2(12300.,4100.))/P+(textureLod(uNoise,q/32.,2.5).r-.5)*1.6+(textureLod(uNoise,q/128.,2.5).g-.5)*3.);
   bs*=1.+.26*(smoothstep(0.,.6,bx)*(1.-smoothstep(.7,1.,bx))-.45)*(1.-smoothstep(.12,.45,bw));}
- // caustics: light drawn into a moving net on the bed
- if(D<420.&&dep<12.){float c1=1.-abs(nl(q+T*vec2(.35,.2),16.).r*2.-1.)*2.6,c2=1.-abs(nl(q.yx-T*vec2(.22,.3),16.).g*2.-1.)*2.6,c3=1.-abs(nl(q-T*vec2(.3,-.1),8.).r*2.-1.)*2.6;
-  ca=pow(clamp(max(max(c1,c2),c3*.9),0.,1.),5.)*(1.-smoothstep(40.,420.,D));}
- vec3 ext=vec3(.31,.085,.062),sc=vec3(.010,.088,.118);
- vec3 body=(bs*mix(1.,.8+1.0*ca,lit*smoothstep(.1,.4,uSun.y))*exp(-L*ext)*bf+sc*(1.-exp(-L*.16))*mix(1.,.42,smoothstep(6.,60.,dep)))*.44;
+ // caustics: each ripple is a lens. The bed is bright where the curved surface brings the light together.
+ if(nr>0.&&dep<12.){bs*=.92+.1*nl(q,2.).r+.08*nl(q,1.).b*(1.-smoothstep(6.,40.,D));
+  float d1=min(dep,3.2)*.25,xx=0.,yy=0.,xy=0.,fp=exp2(lodP-8.);vec2 o=q+uSun.xz*.75*dep-uAn+(textureLod(uNoise,q/64.,4.).rg-.5)*4.;
+  for(int i=0;i<11;i++){vec4 w=uRip[i];float k2=dot(w.xy,w.xy),k=sqrt(k2);if(fp*k*.159>.42)break;float a=dot(w.xy,o)+w.w,s=sin(a),c=cos(a),e=w.z*1.9*exp(s-1.)*(c*c-s)/k*(i<6?g1:g2)*(1.-smoothstep(.12,.42,fp*k*.159))*exp(-k*dep*.045);xx+=e*w.x*w.x;yy+=e*w.y*w.y;xy+=e*w.x*w.y;}
+  float dt=(1.+d1*xx)*(1.+d1*yy)-d1*d1*xy*xy;ca=(min(1./(abs(dt)+.14),5.)-.86)*nr;}
+ vec3 ext=vec3(.31,.092,.062),sc=vec3(.010,.083,.124);
+ vec3 body=(bs*mix(1.,max(1.+.16*nr+.62*ca,.5),lit*smoothstep(.1,.4,uSun.y))*exp(-L*ext)*bf+sc*(1.-exp(-L*.16))*mix(1.,.42,smoothstep(6.,60.,dep)))*.44;
  float thin=smoothstep(.55,1.,rd)*smoothstep(900.,0.,abs(u)),bl=pow(max(dot(-V,uSun),0.),3.);
  body+=vec3(.03,.20,.17)*(thin*.55+wall*rd*.18);
  float F=.02+.98*pow(1.-max(dot(n,V),0.),5.);F*=mix(1.,.72,smoothstep(500.,9000.,D));vec3 R=reflect(-V,n);R.y=abs(R.y)+.015;
- float sp=pow(max(dot(n,normalize(V+uSun)),0.),mix(1100.,90.,smoothstep(0.,2600.,D)));
+ float sp=pow(max(dot(n,normalize(V+uSun)),0.),mix(clamp(1.7/(lost+.0011),140.,1500.),90.,smoothstep(0.,2600.,D)));
  vec3 c=mix(body*E*1.6,skyL(normalize(R),1.5),F)+uSunE*lit*(sp*(F*6.+mix(.25,.05,smoothstep(0.,2600.,D)))+vec3(.01,.06,.05)*thin*bl);
  // foam: old streaks along the wind, breaking swell, and the torn face and crest of the great wave
  if(abs(u)<2600.){
@@ -63,6 +72,7 @@ void main(){vec2 p=vW.xz;float D=length(vW-uCam),u;lodP=8.+log2(max(.5*(length(d
  gl_FragColor=vec4(fogIt(c,vW),1.);}`;
 const sheets = [];
 export function buildSea() {
+  seaU.uStone.value = [STRIP.sea.x, STRIP.sea.z];
   for (const b of rings) {
     const m = new THREE.Mesh(
       b.geometry,
@@ -83,7 +93,9 @@ export function buildSea() {
 export function sprayTick(dt) {
   const cx = cam.position.x,
     cz = cam.position.z,
-    u = bigU(cx, cz);
+    u = bigU(cx, cz),
+    low = clamp(1 - S.agl / 34) * (S.hm > 0.5 || S.landed ? 1 : 0);
+  uWash.value = [S.p.x, S.p.z, S.p.y < 300 ? low * (S.landed ? 0.12 + 0.6 * S.effC : 1) : 0];
   if (Math.abs(u) > 2100) return;
   state.spray = (state.spray || 0) + dt * 420;
   while (state.spray > 1) {

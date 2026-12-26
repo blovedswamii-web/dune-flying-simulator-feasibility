@@ -47,7 +47,7 @@ import { stormEdge } from './world/landing.js';
 import { BIG, bigA, bigU, seaAt, seaPhase } from './world/waves.js';
 import { buildRunways, findRunway, strip } from './world/runway.js';
 import { buildSea, sprayTick } from './world/sea.js';
-import { RING, buildCarrier, carrierTick, hitCarrier } from './world/carrier.js';
+import { inStone, buildCarrier, carrierTick, hitCarrier } from './world/carrier.js';
 import { vortexTick } from './effects/vortex.js';
 import { setMap, worlds } from './game/maps.js';
 import { buildTerrain, rings } from './world/ground.js';
@@ -232,7 +232,7 @@ async function boot(d) {
     bigA,
     seaAt,
     hitCarrier,
-    RING,
+    inStone,
     craft,
     sails,
     ST,

@@ -1,208 +1,160 @@
-/* Vael: a stone ring that floats over Orrin, with a landing blade through its centre */
+/* Vael: a natural stone that floats over Orrin, with a runway built in the valley across its top */
 import * as THREE from 'three';
-import { PI, abs, cos, hypot, max, min, sin, sqrt } from '../core/util.js';
-import { U, scene } from '../core/renderer.js';
+import { PI, abs, hypot, max, min, sin } from '../core/util.js';
+import { U } from '../core/renderer.js';
 import { inst, merge, objMat, paint } from '../core/meshes.js';
-import { STRIP } from './runway.js';
+import { STRIP, deckParts } from './runway.js';
+import { makeStone, n3, stoneGeo, stoneMat } from './stone.js';
 import { wrap } from './terrain.js';
 
-/* Local axes: a along the blade, c across it, y up from the deck. */
-export const RING = { R: 440, y: 70, w: 92, d: 120, gap: 0.42 };
+/* Local axes: a along the runway, c across it, y up from the deck. The centre of the stone is below the deck. */
 const E = STRIP.sea,
-  stone = [0.115, 0.108, 0.104],
-  pale = [0.2, 0.182, 0.165],
-  glow = [2.6, 0.85, 0.16];
-/* the hull under the blade: half width at a point along it and a depth below the deck */
-const depthAt = (a) => {
-  const t = min(1, abs(a) / (E.L / 2 + 60));
-  return 26 + 300 * max(0, 1 - t * 1.25) ** 1.7;
+  CY = -170,
+  AX = [1120, 420, 560, 640],
+  dir = (x, y, z, h, k) => {
+    const l = hypot(x, y, z);
+    return [x / l, y / l, z / l, h, k];
+  };
+const big = makeStone(3, AX, 46, [
+  dir(-0.5, 0.6, 0.72, 150, 26), // peaks beside the runway
+  dir(0.55, 0.62, -0.66, 190, 30),
+  dir(0.1, 0.5, 0.95, 60, 40),
+  dir(-0.18, -1, 0.12, 330, 16), // roots that hang below
+  dir(0.55, -1, -0.2, 210, 26),
+  dir(-0.8, -0.8, -0.1, 170, 34),
+]);
+/* the valley: height of its floor and sides above the deck */
+const side = (t, a, c) => {
+  if (t <= 0) return 0;
+  // broken ledges, steeper with height
+  const h =
+      t * 0.42 +
+      (t * t) / 210 +
+      min(t, 60) * 0.5 * n3(a / 75, 2, c / 75) +
+      min(t, 40) * 0.3 * n3(a / 24, 6, c / 24),
+    s = 24 + 9 * n3(a / 130, 9, c / 130),
+    k = Math.floor(h / s),
+    f = h / s - k;
+  return max(0, s * (k + (f < 0.45 ? f * 0.4 : 0.18 + ((f - 0.45) / 0.55) * 0.82)));
 };
-const halfAt = (a, d) => {
-  const t = min(1, abs(a) / (E.L / 2 + 60)),
-    k = d / depthAt(a);
-  return k >= 1
-    ? 0
-    : (E.W / 2 + 70 * (1 - t * t) * sin(min(1, k * 2.2 + 0.12) * PI * 0.62)) * sqrt(1 - k * k * 0.97);
+const valley = (a, c) => {
+  const yard = c > 0 ? 62 * Math.exp(-(((a - 20) / 210) ** 4)) : 0, // flat ground for the buildings
+    w = 104 + 46 * n3(a / 210, c > 0 ? 3 : 8, 1) + 18 * n3(a / 60, c > 0 ? 5 : 2, 4) + yard;
+  return (
+    -1.3 +
+    side(abs(c) - w, a, c) +
+    (abs(c) > 54 ? 2.4 * n3(a / 26, 1, c / 26) - 1.6 : 0) * (yard > 40 && abs(c) < w ? 0.2 : 1) -
+    max(0, abs(a) - 690) * 0.16
+  );
 };
-const N = 18,
-  stones = [...Array(N)].map((_, i) => ({
-    a: ((i * 37) % 11) * 16 - 80,
-    r: 610 + ((i * 53) % 17) * 13,
-    p: (i / N) * 2 * PI,
-    s: 9 + ((i * 29) % 13) * 2.4,
-    c: 0,
-    y: 0,
-  }));
+export const inStone = (a, y, c) => {
+  const h = y - CY,
+    r = hypot(a, h, c) || 1;
+  return r < 1500 && y < valley(a, c) && r < big(a / r, h / r, c / r);
+};
+/* small stones near the large one: a, y, c, size, height factor, shape */
+const stones = [
+  [-430, -150, 800, 118, 1.25, 0],
+  [300, 40, 900, 74, 0.9, 1],
+  [700, -260, 720, 92, 1.4, 2],
+  [-840, 60, -720, 84, 1.1, 1],
+  [150, -300, -840, 128, 1.2, 2],
+  [600, 70, -830, 52, 1, 0],
+  [-120, 150, 760, 34, 1.2, 2],
+  [-1010, -330, 330, 58, 1.3, 1],
+].map(([a, y, c, s, sy, k], i) => ({ a, y0: y, y, c, s, sy, k, i }));
+/* buildings: a, c, half length, half width, height */
+const TOWER = [20, 122, 6, 6, 38],
+  HUTS = [-120, -72, 92, 140].map((a) => [a, 122, 17, 22, 17]);
 /* What the point touches, if anything */
 export function hitCarrier(x, y, z) {
   const a = wrap(x - E.x),
     c = wrap(z - E.z),
     h = y - E.y;
-  if (hypot(a, c) > 1100 || abs(h) > 950) return null;
-  if (h < -1 && halfAt(a, -h) > abs(c) - 2 && abs(a) < E.L / 2 + 60 && -h < depthAt(a))
-    return 'You hit the hull of Vael';
-  const e = hypot(c, h - RING.y),
-    th = Math.atan2(c, h - RING.y);
-  if (abs(a) < RING.d / 2 + 4 && abs(e - RING.R) < RING.w / 2 + 6 && abs(th) > RING.gap - 0.02)
-    return 'You hit the ring of Vael';
-  if (hypot(a, c, h - RING.y - RING.R) < 74) return 'You hit the dark sphere';
+  if (hypot(a, c) > 1500 || abs(h) > 1100) return null;
+  if (h < 45)
+    for (const [ba, bc, l, w, t] of [TOWER, ...HUTS])
+      if (h > -3 && h < t + 1 && abs(a - ba) < l + 3 && abs(c - bc) < w + 3)
+        return 'You hit a building on Vael';
+  if (inStone(a, h - 0.5, c)) return 'You hit the stone of Vael';
   for (const s of stones)
-    if (hypot(a - s.a, c - s.c, h - RING.y - s.y) < s.s * 1.15) return 'You hit a floating stone';
+    if (hypot(a - s.a, (h - s.y) / s.sy, c - s.c) < s.s * 0.95) return 'You hit a floating stone';
   return null;
 }
-let rocks;
+let rocks = [];
 const o3 = new THREE.Object3D();
 export function carrierTick() {
-  if (!rocks) return;
   const T = U.uTime.value;
-  stones.forEach((s, i) => {
-    const p = s.p + T * 0.012 * (i % 2 ? 1 : 0.7);
-    s.c = sin(p) * s.r;
-    s.y = cos(p) * s.r;
-    o3.position.set(E.x + s.a, E.y + RING.y + s.y, E.z + s.c);
-    o3.rotation.set(T * 0.03 + i, i * 2.1, T * 0.02);
-    o3.scale.set(s.s * 0.8, s.s * 1.5, s.s * 0.9);
+  for (const s of stones) {
+    if (!rocks[s.k]) return;
+    s.y = s.y0 + 5 * sin(T * 0.09 + s.i * 2);
+    o3.position.set(E.x + s.a, E.y + s.y, E.z + s.c);
+    o3.rotation.set(0.05 * sin(T * 0.05 + s.i), s.i * 2.1 + T * 0.004, 0.05 * sin(T * 0.04 + s.i * 3));
+    o3.scale.set(s.s, s.s * s.sy, s.s);
     o3.updateMatrix();
-    rocks.setMatrixAt(i, o3.matrix);
-  });
-  rocks.instanceMatrix.needsUpdate = true;
+    rocks[s.k].setMatrixAt(s.n, o3.matrix);
+  }
+  for (const r of rocks) r.instanceMatrix.needsUpdate = true;
 }
-const tri = (p) => {
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.computeVertexNormals();
-  return g;
-};
 export function buildCarrier() {
-  const L = [],
+  const rock = stoneMat(),
+    g = stoneGeo(big, AX, 150, (a, c) => valley(a, c) - CY),
+    body = inst(g, rock, [{ x: E.x, y: E.y + CY, z: E.z, s: 1 }]);
+  rocks = [0, 1, 2].map((k) => {
+    const L = stones.filter((s) => s.k == k),
+      ax = [1.3, 0.95, 1.3, 1.05];
+    L.forEach((s, n) => (s.n = n));
+    return inst(
+      stoneGeo(makeStone(k * 5 + 11, ax, 0.13, [], 17, 0.42), ax, 48),
+      rock,
+      L.map(() => ({ x: 0, y: 0, z: 0 })),
+    );
+  });
+  // the runway: concrete on the bare stone
+  const L = deckParts(E, 9),
     h = E.L / 2,
-    w = E.W / 2,
-    quad = (p, a, b, c, d) => p.push(...a, ...b, ...c, ...a, ...c, ...d),
-    slab = (x, y, z, l, t, b, c, ry = 0) => {
-      const g = new THREE.BoxGeometry(l, t, b);
-      g.rotateY(ry);
-      g.translate(x, y, z);
-      L.push(paint(g, ...c));
+    white = [0.82, 0.82, 0.78],
+    conc = [0.3, 0.295, 0.28],
+    dark = [0.05, 0.055, 0.06],
+    amber = [4.4, 2.2, 0.6],
+    box = (l, t, w, x, y, z, c) => {
+      const b = new THREE.BoxGeometry(l, t, w);
+      b.translate(x, y, z);
+      L.push(paint(b, ...c));
     };
-  // hull: stepped terraces that narrow downward into a keel
+  for (const a of [-h + 190, 0, h - 190]) {
+    const r = new THREE.RingGeometry(19, 20.2, 64);
+    r.rotateX(-PI / 2);
+    r.translate(a, 0.04, 0);
+    L.push(paint(r, ...white));
+  }
+  // yard, taxiway, shelters, tower and fuel tanks
+  box(330, 6, 62, 15, -3.1, 109, [0.19, 0.19, 0.185]);
+  for (const a of [-60, 90]) box(26, 6, 34, a, -3.05, 63, [0.17, 0.17, 0.17]);
+  for (const [a, c, l, w, t] of HUTS) {
+    const s = new THREE.CylinderGeometry(l, l, w * 2, 28, 1, false, -PI / 2, PI);
+    s.rotateX(-PI / 2);
+    s.scale(1, t / l, 1);
+    s.translate(a, 0, c);
+    L.push(paint(s, ...conc));
+    box(l * 1.45, t * 0.68, 0.6, a, t * 0.34, c - w - 0.1, dark);
+    box(l * 1.45, 0.5, 0.8, a, t * 0.7, c - w - 0.3, amber);
+  }
   {
-    const p = [],
-      st = 26,
-      n = 96;
-    for (let i = 0; i < n; i++) {
-      const a0 = -h - 58 + ((2 * h + 116) * i) / n,
-        a1 = -h - 58 + ((2 * h + 116) * (i + 1)) / n;
-      for (let k = 0; k < st; k++) {
-        const f = k / st,
-          g = (k + 1) / st;
-        for (const q of [-1, 1]) {
-          // each terrace: an upright face, then a ledge
-          const m0 = max(halfAt(a0, f * depthAt(a0)), 0.5),
-            m1 = max(halfAt(a1, f * depthAt(a1)), 0.5),
-            n0 = max(halfAt(a0, g * depthAt(a0)), 0.5),
-            n1 = max(halfAt(a1, g * depthAt(a1)), 0.5),
-            y0 = -0.6 - f * depthAt(a0),
-            y1 = -0.6 - f * depthAt(a1),
-            z0 = -0.6 - g * depthAt(a0),
-            z1 = -0.6 - g * depthAt(a1);
-          quad(p, [a0, y0, q * m0], [a1, y1, q * m1], [a1, z1, q * m1], [a0, z0, q * m0]);
-          quad(p, [a0, z0, q * m0], [a1, z1, q * m1], [a1, z1, q * n1], [a0, z0, q * n0]);
-        }
-      }
-    }
-    L.push(paint(tri(p), ...stone));
+    const [a, c, l, , t] = TOWER;
+    box(l * 1.5, t - 8, l * 1.5, a, (t - 8) / 2, c, conc);
+    const q = new THREE.CylinderGeometry(8, 5.6, 5.5, 8);
+    q.translate(a, t - 5.4, c);
+    L.push(paint(q, ...dark));
+    const k = new THREE.CylinderGeometry(8.6, 8.6, 1, 8);
+    k.translate(a, t - 2.2, c);
+    L.push(paint(k, ...conc));
+    box(0.35, 11, 0.35, a, t + 3, c, conc);
+    box(0.9, 0.9, 0.9, a, t + 8.6, c, [6, 0.5, 0.3]);
   }
-  // deck: dark blade with lit grooves instead of painted lines, and pointed ends
-  {
-    const p = [];
-    quad(p, [-h, 0, -w], [-h, 0, w], [h, 0, w], [h, 0, -w]);
-    for (const q of [-1, 1]) p.push(q * h, 0, -w, q * h, 0, w, q * (h + 58), -0.5, 0);
-    L.push(paint(tri(p), 0.075, 0.07, 0.068));
-  }
-  for (const q of [-1, 1]) {
-    slab(0, 0.03, q * (w - 6), 2 * h - 8, 0.08, 0.7, glow);
-    slab(0, 0.6, q * (w - 1.2), 2 * h, 1.2, 2.4, pale);
-    // leaning fins along the edges, outside the landing area
-    for (let k = -5; k <= 5; k++) {
-      if (!k) continue;
-      const a = k * 98,
-        H = 90 + 70 * cos(k * 0.55),
-        z = q * (w + 9),
-        p = [],
-        b = 34,
-        t = 6,
-        T = [a + k * 4, H, q * (w + 62)];
-      const c = [
-        [a - b, -14, z - t],
-        [a + b, -14, z - t],
-        [a + b, -14, z + t],
-        [a - b, -14, z + t],
-      ];
-      c.forEach((v, i) => p.push(...v, ...c[(i + 1) % 4], ...T));
-      L.push(paint(tri(p), ...(k % 2 ? stone : pale)));
-    }
-  }
-  // circles of light mark where to touch down and where to hover, like ripples in the stone
-  for (const [a, rs] of [
-    [-h + 190, [10, 20, 30, 40]],
-    [h - 190, [10, 20, 30, 40]],
-    [0, [8, 16, 24, 32, 40]],
-  ])
-    rs.forEach((R, i) => {
-      const g = new THREE.RingGeometry(R - 0.45, R + 0.45, 72, 1, i * 0.9, 5.2);
-      g.rotateX(-PI / 2);
-      g.translate(a, 0.06, 0);
-      L.push(paint(g, ...glow));
-    });
-  // the ring: broken at the top, cut into blocks with deep joints, lit on the inside
-  {
-    const n = 72,
-      { R, y, w: W, d: D, gap } = RING;
-    for (let i = 0; i < n; i++) {
-      const s = gap + ((2 * PI - 2 * gap) * i) / n,
-        e = gap + ((2 * PI - 2 * gap) * (i + 0.975)) / n,
-        big = i % 6 == 0,
-        taper = min(1, 0.35 + min(i, n - 1 - i) * 0.09),
-        ro = R + (W / 2) * taper + (big ? 7 : ((i * 7) % 5) * 0.8),
-        ri = R - (W / 2) * taper,
-        d = (D / 2) * taper + (big ? 5 : ((i * 11) % 4) * 0.8),
-        P = (r, t, a) => [a, y + r * cos(t), r * sin(t)],
-        p = [];
-      const A = [P(ri, s, -d), P(ro, s, -d * 0.72), P(ro, s, d * 0.72), P(ri, s, d)],
-        B = [P(ri, e, -d), P(ro, e, -d * 0.72), P(ro, e, d * 0.72), P(ri, e, d)];
-      for (let k = 0; k < 4; k++) quad(p, A[k], B[k], B[(k + 1) % 4], A[(k + 1) % 4]);
-      quad(p, ...A);
-      quad(p, ...B);
-      L.push(paint(tri(p), ...(big ? pale : stone)));
-      const g = [];
-      quad(g, P(ri - 0.4, s, -1.1), P(ri - 0.4, e, -1.1), P(ri - 0.4, e, 1.1), P(ri - 0.4, s, 1.1));
-      if (i % 3) L.push(paint(tri(g), ...glow));
-    }
-  }
-  // needles that hang from the keel
-  for (let k = -4; k <= 4; k++) {
-    const g = new THREE.ConeGeometry(7 - abs(k) * 0.8, 150 - abs(k) * 20, 5);
-    g.rotateX(PI);
-    g.translate(k * 58, -depthAt(k * 58) - 28, (k % 2) * 16);
-    L.push(paint(g, ...stone));
-  }
-  const m = objMat(0, 0, 1),
-    body = inst(merge(L), m, [{ x: E.x, y: E.y, z: E.z, s: 1, a: 0 }]);
-  const s = new THREE.SphereGeometry(70, 72, 48);
-  const ball = inst(paint(s, 0.012, 0.012, 0.014), objMat(0), [
-    { x: E.x, y: E.y + RING.y + RING.R, z: E.z, s: 1, a: 0 },
-  ]);
-  const r = new THREE.IcosahedronGeometry(1, 1),
-    v = r.attributes.position;
-  for (let i = 0; i < v.count; i++) {
-    const f = 0.82 + 0.3 * abs(sin(v.getX(i) * 5.1 + v.getY(i) * 3.7 + v.getZ(i) * 7.3));
-    v.setXYZ(i, v.getX(i) * f, v.getY(i) * f, v.getZ(i) * f);
-  }
-  r.computeVertexNormals();
-  rocks = inst(
-    paint(r, ...stone),
-    m,
-    stones.map(() => ({ x: 0, y: 0, z: 0 })),
-  );
-  return [body, ball, rocks];
+  for (let i = 0; i < 9; i++) box(1, 0.6, 1, -145 + i * 40, 0.3, 80, amber);
+  const deck = inst(merge(L), objMat(0), [{ x: E.x, y: E.y, z: E.z, s: 1, a: 0 }]);
+  // draw these first: the water behind them is then skipped
+  for (const m of [body, deck, ...rocks]) m.renderOrder = -5;
+  return [body, deck, ...rocks];
 }

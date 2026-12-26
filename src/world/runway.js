@@ -1,4 +1,4 @@
-/* Runways: a strip on the flattest ground in the desert, and the floating carrier on Orrin */
+/* Runways: a strip on the flattest ground in the desert, and the runway on the floating stone of Orrin */
 import * as THREE from 'three';
 import { PI, abs, cos, floor, hypot, max, min, sin } from '../core/util.js';
 import { S, state } from '../core/state.js';
@@ -67,7 +67,7 @@ const box = (L, w, h, l, x, y, z, c) => {
   g.translate(x, y, z);
   L.push(paint(g, ...c));
 };
-function deckParts(s, depth) {
+export function deckParts(s, depth) {
   const L = [],
     h = s.L / 2,
     w = s.W,

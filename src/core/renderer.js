@@ -44,7 +44,9 @@ export const maskRT = rt(256, 256, {
 });
 const noiseTex = (() => {
   const n = 256,
-    d = new Uint8Array(n * n * 4);
+    // half float: 8 bits show as contour lines when the noise is enlarged or used for slopes
+    d = new Uint16Array(n * n * 4),
+    hf = THREE.DataUtils.toHalfFloat;
   for (let j = 0; j < n; j++)
     for (let i = 0; i < n; i++) {
       const u = i / n,
@@ -56,12 +58,12 @@ const noiseTex = (() => {
         a += pn(u, v, f, 40 + o) * g;
         b += pn(u, v, f, 60 + o) * g;
       }
-      d[k] = clamp(0.5 + a * 0.62) * 255;
-      d[k + 1] = clamp(0.5 + b * 0.62) * 255;
-      d[k + 2] = clamp(0.5 + pn(u, v, 32, 80) * 0.8) * 255;
-      d[k + 3] = rnd() * 255;
+      d[k] = hf(clamp(0.5 + a * 0.62));
+      d[k + 1] = hf(clamp(0.5 + b * 0.62));
+      d[k + 2] = hf(clamp(0.5 + pn(u, v, 32, 80) * 0.8));
+      d[k + 3] = hf(rnd());
     }
-  return tex(d, n, THREE.RGBAFormat, THREE.UnsignedByteType, 1);
+  return tex(d, n, THREE.RGBAFormat, THREE.HalfFloatType, 1);
 })();
 export const U = {
   uH: { value: null },
