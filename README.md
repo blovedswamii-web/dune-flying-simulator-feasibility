@@ -68,7 +68,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | K | Fire a missile at the locked target |
 | L | Next target |
 | X | Drop flares |
-| B | Call or clear a storm |
+| B | Call or clear a sandstorm (Tevaar only) |
 | V / T / P | View / time of day / pause |
 | Mouse | Drag to look, wheel to zoom |
 

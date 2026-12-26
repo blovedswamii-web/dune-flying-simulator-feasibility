@@ -22,12 +22,12 @@ export function setMap(k) {
   U.uD.value = sea ? blank : keep.d;
   U.uSea.value = sea ? 1 : 0;
   U.uDuC.value.set(...(sea ? [0.78, 0.84, 0.86] : [0.72, 0.48, 0.31]));
-  U.uStC.value.set(...(sea ? [0.3, 0.34, 0.36] : [0.7, 0.43, 0.255]));
-  Object.assign(ST, { on: false, i: 0, left: sea ? 200 : 40, near: 0 });
+  Object.assign(ST, { on: false, i: 0, left: 40, near: 0 });
   cV.forEach((v) => (v[3] = 0));
   cA.fill(0);
   $('map').value = sea ? 'sea' : 'desert';
-  $('bstorm').textContent = sea ? 'Squall' : 'Storm';
+  $('fade').style.background = sea ? '#8fc4c6' : ''; // crash screen: water or sand
+  $('bstorm').style.display = sea ? 'none' : '';
   setTime(tod);
   spawn();
   seaPhase();

@@ -23,16 +23,24 @@ export function callStorm(gap = 1300) {
   ST.warn = false;
 }
 export const toggleStorm = () => {
+  if (state.sea) return; // storms belong to the desert
   if (ST.on) {
     ST.on = false;
     ST.left = 150;
     say('The storm is fading');
   } else {
     callStorm();
-    say((state.sea ? 'Squall' : 'Sandstorm') + ' rising upwind');
+    say('Sandstorm rising upwind');
   }
 };
 export function stormTick(dt) {
+  if (state.sea) {
+    ST.on = false;
+    ST.i = ST.near = ST.fl = 0;
+    U.uSt.value.w = U.uFl.value.w = 0;
+    scene.environmentIntensity = 1;
+    return;
+  }
   if (state.playing) {
     ST.left -= dt;
     if (ST.left < 0) {
@@ -41,7 +49,7 @@ export function stormTick(dt) {
         ST.left = 100 + rnd() * 120;
       } else {
         callStorm(2200);
-        say((state.sea ? 'Squall' : 'Sandstorm') + ' on the horizon');
+        say('Sandstorm on the horizon');
       }
     }
     ST.x += WIND.x * 19 * dt;
