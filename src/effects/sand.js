@@ -1,5 +1,6 @@
 /* Sand off the dune crests, street dust and dust devils */
 import * as THREE from 'three';
+import { dustSource } from '../world/city.js';
 import { calm, cos, floor, hypot, max, min, rnd, sin, sqrt, ss } from '../core/util.js';
 import { S, WIND, state } from '../core/state.js';
 import { CELL, ROCK, at, city, gAt, hAt, slope, station, wrap } from '../world/terrain.js';
@@ -87,22 +88,18 @@ export function sandTick(dt) {
   {
     const dx = wrap(city.x - cx),
       dz = wrap(city.z - cz);
-    if (!state.sea && hypot(dx, dz) < 1700) {
-      city.k = (city.k || 0) + dt * 75;
+    if (!state.sea && hypot(dx, dz) < 3200) {
+      city.k = (city.k || 0) + dt * 70;
       while (city.k > 1) {
         city.k--;
-        const a = rnd() * 6.283,
-          R = sqrt(rnd()) * 640,
-          wl = rnd() < 0.25,
-          X = wl ? cos(a) * 600 : cos(a) * R,
-          Z = wl ? sin(a) * 600 : sin(a) * R,
+        const d = dustSource(),
+          x = cx + dx + d.x,
+          z = cz + dz + d.z,
           i = state.sandNext++ % CN,
-          x = cx + dx + X,
-          z = cz + dz + Z,
-          w = 6 + rnd() * 7,
+          w = 5 + rnd() * 7,
           l = 4 + rnd() * 3;
-        cP.set([x, city.y + (wl ? 51 : 2 + rnd() * 7), z], i * 3);
-        cV[i] = [WIND.x * w, wl ? 0.5 : 1.4 + rnd() * 1.4, WIND.z * w, l, l, 15 + rnd() * 17];
+        cP.set([x, d.y, z], i * 3);
+        cV[i] = [WIND.x * w, d.up + rnd() * 1.4, WIND.z * w, l, l, d.k + rnd() * d.k];
       }
     }
   }

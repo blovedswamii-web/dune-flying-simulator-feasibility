@@ -1,328 +1,221 @@
-/* Geometry of Meridane */
+/* Meridane, capital of Tevaar: build, view, sun shadow, collisions and street life */
 import * as THREE from 'three';
-import { PI, V3, abs, cos, hypot, lerp, max, min, sin } from '../core/util.js';
-import { WIND } from '../core/state.js';
-import { city, plan } from './terrain.js';
-import { inst, merge, objMat, paint } from '../core/meshes.js';
+import { cos, floor, hypot, rnd, sin } from '../core/util.js';
+import { state } from '../core/state.js';
+import { city, hAt, wrap } from './terrain.js';
+import { R, U, cam, scene } from '../core/renderer.js';
+import { C, M, boxes, box, chunks, finish, loose, stone, town } from './city/kit.js';
+import { MAP, drawMap, gy, layRoads, roads } from './city/layout.js';
+import * as A from './city/parts.js';
 
-export function buildCity(plain, C, { dk }) {
-  const G = [],
-    umb = [0.34, 0.215, 0.14],
-    och = [0.45, 0.3, 0.19],
-    lime = [0.66, 0.54, 0.41],
-    drk = [0.045, 0.032, 0.026],
-    win = [2.5, 1.75, 1.25],
-    cloth = [
-      [0.34, 0.07, 0.04],
-      [0.06, 0.09, 0.17],
-      [0.5, 0.27, 0.08],
-    ];
-  let sd = 5;
-  const q = () => {
-    sd = (sd * 16807) % 2147483647;
-    return sd / 2147483647;
-  };
-  const put = (g, col) => {
-      G.push(paint(g, ...col));
-      return g;
-    },
-    cyl = (a, b, h, x, y, z, col, n = 14) => G.push(C(a, b, h, x, y, z, col, n)),
-    flat = (g) => {
-      g = g.toNonIndexed();
-      g.computeVertexNormals();
-      return g;
-    };
-  // battered block: half sizes at the base and the top; sl tilts the roof
-  const tb = (x0, z0, x1, z1, h, x = 0, y = 0, z = 0, sl = 0) => {
-    const g = new THREE.BoxGeometry(2, h, 2),
-      p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const t = p.getY(i) > 0,
-        X = p.getX(i),
-        Z = p.getZ(i);
-      p.setXYZ(i, x + X * (t ? x1 : x0), y + (t ? h + sl * X : 0), z + Z * (t ? z1 : z0));
-    }
-    return flat(g);
-  };
-  for (const b of plan) {
-    const { x, z, w, h } = b;
-    if (b.ty == 9) continue;
-    const col = umb.map((v, i) => lerp(v, och[i], b.c)),
-      sk = b.ty == 3 ? (-w * 0.2) / h : 0,
-      P = (g, c) => {
-        if (sk) {
-          const p = g.attributes.position;
-          for (let i = 0; i < p.count; i++) p.setX(i, p.getX(i) + sk * max(p.getY(i), 0));
-          g.computeVertexNormals();
-        }
-        g.rotateY(b.a);
-        g.translate(x, 0, z);
-        put(g, c);
-      };
-    if (b.ty < 4) {
-      const L = hypot(WIND.x, WIND.z),
-        g = new THREE.SphereGeometry(1, 14, 6, 0, 2 * PI, 0, PI / 2),
-        k = w * (b.ty == 1 ? 0.5 : 0.62);
-      g.scale(w * (0.5 + b.c * 0.35), w * (0.16 + b.c * 0.16), w * 0.78);
-      g.rotateY(Math.atan2(WIND.z, -WIND.x));
-      g.translate(x - (WIND.x / L) * k, -0.4, z - (WIND.z / L) * k);
-      put(g, [0.56, 0.36, 0.23]);
-    } // sand drift on the windward side
-    if (b.ty == 5) {
-      // walled garden: trees and a shade frame hidden behind thick walls
-      const e = w * 0.7;
-      for (const u of [-1, 1]) {
-        P(tb(1.7, e, 1.1, e, h + 2, u * e, -2), col);
-        P(tb(e, 1.7, e, 1.1, h + 2, 0, -2, u * e), col);
-        P(tb(1.4, e + 1, 1.4, e + 1, 0.7, u * e, h), lime);
-        P(tb(e + 1, 1.4, e + 1, 1.4, 0.7, 0, h, u * e), lime);
+const G = 64,
+  grid = new Map();
+export let homes = 0;
+/* Runs while the world is built, because runways and rocks must avoid the city */
+export function cityPlan() {
+  layRoads();
+  A.pad(0, 0, 62, city.y + 1.7);
+  A.citadel();
+  A.stateQuarter();
+  homes = A.houses();
+  A.military();
+  A.water();
+  A.industry();
+  A.transit();
+  A.defences();
+  A.outskirts();
+  for (const b of boxes) {
+    b.c = cos(b.a);
+    b.s = sin(b.a);
+    const r = hypot(b.w, b.d) + 2;
+    for (let i = floor((b.x - r) / G); i <= floor((b.x + r) / G); i++)
+      for (let j = floor((b.z - r) / G); j <= floor((b.z + r) / G); j++) {
+        const k = i * 4096 + j;
+        grid.has(k) ? grid.get(k).push(b) : grid.set(k, [b]);
       }
-      P(tb(e, e, e, e, 0.3, 0, 0), [0.16, 0.12, 0.07]);
-      for (let k = 0; k < 13; k++) {
-        const u = (q() - 0.5) * 1.6 * e,
-          v = (q() - 0.5) * 1.6 * e,
-          H = 5 + q() * 6.5,
-          R = 2.3 + q() * 2.2;
-        P(tb(0.3, 0.3, 0.16, 0.16, H, u, 0, v), [0.16, 0.1, 0.06]);
-        for (let j = 0; j < 6; j++) {
-          const g = new THREE.IcosahedronGeometry(R * (0.42 + q() * 0.26), 1),
-            p = g.attributes.position;
-          for (let i = 0; i < p.count; i++) {
-            const m = 1 + 0.24 * sin(p.getX(i) * 5.1 + j) * cos(p.getZ(i) * 4.3 + p.getY(i) * 3.7);
-            p.setXYZ(i, p.getX(i) * m, p.getY(i) * m * 0.82, p.getZ(i) * m);
-          }
-          g.computeVertexNormals();
-          const t = j * 1.05 + q();
-          g.translate(
-            u + (j ? cos(t) * R * 0.55 : 0),
-            H + (j ? q() * 0.35 : 0.5) * R,
-            v + (j ? sin(t) * R * 0.55 : 0),
-          );
-          P(g, [0.075 + q() * 0.03, 0.12 + q() * 0.045, 0.045]);
-        }
-      }
-      for (let k = -3; k <= 3; k++) P(tb(0.28, e, 0.28, e, 0.5, k * e * 0.12 - e * 0.5, h + 0.8), umb);
-      P(tb(e * 0.16, e * 0.16, e * 0.1, e * 0.1, h * 2.1, e * 0.62, -1, e * 0.62), lime);
-      continue;
-    }
-    if (b.ty == 0) {
-      // wind-catcher tower: battered shaft, slotted head
-      const s = w * 0.68,
-        t = s * 0.74,
-        H = h * 0.8;
-      P(tb(s, s, t, t, H + 3, 0, -3), col);
-      for (const v of [0, 1])
-        for (const o of [-0.42, 0, 0.42]) {
-          const A = [
-              s + (o ? 0.9 : 0.12),
-              s * (o ? 0.07 : 0.13),
-              t + (o ? 0.9 : 0.12),
-              t * (o ? 0.07 : 0.13),
-            ],
-            y0 = h * 0.1,
-            L = H - y0;
-          P(
-            v
-              ? tb(A[0], A[1], A[2], A[3], L, 0, y0, o * s * 0.8)
-              : tb(A[1], A[0], A[3], A[2], L, o * s * 0.8, y0, 0),
-            o ? col : drk,
-          );
-        }
-      P(tb(t * 1.12, t * 1.12, t * 1.12, t * 1.12, 2, 0, H), lime);
-      P(tb(t * 0.72, t * 0.72, t * 0.72, t * 0.72, h * 0.17, 0, H + 2), drk);
-      for (let k = -2; k <= 2; k++) {
-        P(tb(t * 0.07, t * 1.02, t * 0.07, t * 1.02, h * 0.17, k * t * 0.46, H + 2), col);
-        P(tb(t * 1.02, t * 0.07, t * 1.02, t * 0.07, h * 0.17, 0, H + 2, k * t * 0.46), col);
-      }
-      P(tb(t * 1.12, t * 1.12, t * 1.04, t * 1.04, 3, 0, H + 2 + h * 0.17), lime);
-      if (q() < 0.12) P(tb(s + 0.2, 0.5, s * 0.97 + 0.2, 0.5, 2.4, 0, h * 0.07), win);
-    } else if (b.ty == 1) {
-      // tower houses that share walls, lime on the upper floors
-      const n = 2 + ((b.c * 2.9) | 0);
-      for (let k = 0; k < n; k++) {
-        const hx = w * (0.62 - 0.07 * k),
-          hz = ((w * 0.62) / n) * 1.12,
-          oz = ((k - (n - 1) / 2) * w * 1.24) / n,
-          H = h * (k == ((b.c * 7) | 0) % n ? 1 : 0.55 + q() * 0.35),
-          kv = 0.84 + q() * 0.3,
-          c2 = col.map((v) => v * kv),
-          e = 0.86;
-        P(tb(hx, hz, hx * e, hz * e, H + 3, 0, -3, oz), c2);
-        P(
-          tb(
-            hx * (e + 0.02) + 0.15,
-            hz * (e + 0.02) + 0.15,
-            hx * e + 0.15,
-            hz * e + 0.15,
-            H * 0.13,
-            0,
-            H * 0.875,
-            oz,
-          ),
-          lime,
-        );
-        const F = min(8, (H / 6.5) | 0);
-        for (let f = 1; f < F; f++) {
-          const y = (f * H) / F,
-            m = lerp(1, e, y / H);
-          for (const o of [-0.55, 0, 0.55]) {
-            if (q() < 0.2) continue;
-            const lit = q() < 0.07;
-            P(tb(0.55, hz * m + 0.2, 0.55, hz * m + 0.2, 2.1, o * hx, y, oz), lit ? win : drk);
-          }
-          P(tb(hx * m + 0.2, 0.5, hx * m + 0.2, 0.5, 2.1, 0, y, oz), drk);
-        }
-      }
-    } else if (b.ty == 2) {
-      // terraces around a dark court, with a deep shaded front
-      P(tb(w * 0.7, w * 0.7, w * 0.66, w * 0.66, h * 0.42 + 3, 0, -3), col);
-      P(tb(w * 0.52, w * 0.6, w * 0.49, w * 0.57, h * 0.34, -w * 0.12, h * 0.42), col);
-      P(tb(w * 0.3, w * 0.42, w * 0.28, w * 0.4, h * 0.24, -w * 0.26, h * 0.76), lime);
-      P(tb(w * 0.12, w * 0.3, w * 0.12, w * 0.3, 0.3, w * 0.53, h * 0.42), drk);
-      P(tb(0.4, w * 0.52, 0.4, w * 0.52, h * 0.26, w * 0.69, h * 0.06), drk);
-      for (let k = -3; k <= 3; k++) P(tb(1.3, 0.7, 0.9, 0.6, h * 0.34, w * 0.7, 0, k * w * 0.16), lime);
-      if (b.c < 0.4) {
-        const g = new THREE.SphereGeometry(w * 0.24, 20, 8, 0, 2 * PI, 0, PI / 2);
-        g.scale(1, 0.7, 1);
-        g.translate(w * 0.14, h * 0.76, 0);
-        P(g, lime);
-      }
-    } else if (b.ty == 3) {
-      // monument: slanted slab with deep bays, one light slit and a lower shoulder
-      const X = w * 0.62,
-        Z = w * 0.74,
-        x1 = X * 0.6,
-        z1 = Z * 0.8,
-        sl = h * 0.09;
-      P(tb(X, Z, x1, z1, h + 4, 0, -4, 0, sl), col);
-      P(tb(X * 1.12, Z * 0.42, X * 0.86, Z * 0.36, h * 0.62, 0, -2, 0), umb);
-      for (let k = -3; k <= 3; k++) {
-        if (!k) continue;
-        const o = k * Z * 0.27;
-        P(tb(X + 2.4, 1.5, x1 + 2.2, 1.1, h * 0.93, 0, -2, o), col);
-        P(tb(X + 0.25, 2.2, x1 + 0.25, 1.8, h * 0.72, 0, h * 0.1, o + Math.sign(k) * Z * -0.13), drk);
-      }
-      for (const k of [-0.55, 0, 0.55]) P(tb(1.6, Z + 0.3, 1.2, z1 + 0.3, h * 0.7, k * X, h * 0.12, 0), drk);
-      P(tb(X * 1.12 + 0.3, 0.9, X * 0.86 + 0.3, 0.7, h * 0.5, 0, h * 0.06), win);
-      P(tb(X * 0.95, Z * 1.02, X * 0.9, Z * 0.98, h * 0.1, 0, 0), umb);
-      P(tb(X * 1.3, Z * 0.95, X * 1.24, Z * 0.9, h * 0.16 + 2, 0, -2), och);
-      P(tb(x1 + 1, z1 + 1, x1 + 1, z1 + 1, 3, 0, h - 1, 0, sl), lime);
-    } else {
-      // low houses, some with cloth shades
-      const e = w * 0.68,
-        f = w * (0.5 + b.c * 0.2);
-      P(tb(e, f, e * 0.95, f * 0.95, h + 2, 0, -2), col);
-      P(
-        tb(e * 0.95 + 0.25, f * 0.95 + 0.25, e * 0.95 + 0.25, f * 0.95 + 0.25, 0.8, 0, h - 0.3),
-        b.c < 0.3 ? lime : och,
-      );
-      P(tb(e * 0.8, f * 0.8, e * 0.8, f * 0.8, 0.12, 0, h + 0.45), umb);
-      P(tb(0.6, f + 0.12, 0.6, f + 0.12, 2.3, (b.c - 0.5) * e, 1), q() < 0.12 ? win : drk);
-      if (b.c > 0.55) P(tb(e * 0.42, f * 0.5, e * 0.4, f * 0.47, 3, -e * 0.35, h), col);
-      if (q() < 0.36) {
-        const g = tb(e * 0.8, 0.06, e * 0.8, 0.06, 3.6, 0, 0);
-        g.rotateX(1.25);
-        g.translate(0, h * 0.75, f + 1);
-        P(g, cloth[(q() * 3) | 0]);
-      }
-    }
   }
-  // battered curtain wall with buttresses and arrow-thin shafts
-  for (let k = 0; k < 96; k++) {
-    const a = ((k + 0.5) * PI) / 48,
-      x = cos(a) * 600,
-      z = sin(a) * 600;
-    if (min(abs(x), abs(z)) < 78) continue;
-    const W = (g, c) => {
-      g.translate(600, 0, 0);
-      g.rotateY(-a);
-      put(g, c);
-    };
-    W(tb(13, 20.4, 7, 20, 54, 0, -4), umb);
-    W(tb(8, 20.3, 8, 20.2, 3, 0, 49), och);
-    W(tb(15, 3.2, 8, 2.4, 58, 0, -4, -10), och);
-    W(tb(15, 3.2, 8, 2.4, 58, 0, -4, 10), och);
-    W(tb(13.3, 0.8, 8.3, 0.8, 34, 0, 8), drk);
-    if (k % 4 == 0) W(tb(16, 9, 10, 7, 72, 0, -4), umb);
+}
+export function cityHit(x, y, z, m = 1.5) {
+  const X = wrap(x - city.x),
+    Z = wrap(z - city.z);
+  if (hypot(X, Z) > 6500) return;
+  for (const b of grid.get(floor(X / G) * 4096 + floor(Z / G)) || []) {
+    if (y > b.y1 || y < b.y0) continue;
+    const dx = X - b.x,
+      dz = Z - b.z;
+    if (Math.abs(dx * b.c - dz * b.s) < b.w + m && Math.abs(dx * b.s + dz * b.c) < b.d + m)
+      return 'You hit a building in Meridane';
   }
-  for (let g = 0; g < 4; g++) {
-    const rot = (-g * PI) / 2,
-      T = (m, col) => {
-        m.rotateY(rot);
-        put(m, col);
-      };
-    // gate: two split pylons and a deep lintel
-    for (const u of [-1, 1]) {
-      T(tb(25, 19, 15, 13, 154, 602, -4, u * 78), umb);
-      for (const o of [-0.55, 0.55]) T(tb(27, 3, 17, 2.2, 150, 602, -4, u * (78 + o * 19)), och);
-      T(tb(25.3, 1.6, 15.6, 1.1, 112, 602, 16, u * 78), drk);
-      T(tb(17, 15, 17, 15, 4, 602, 149, u * 78), lime);
+}
+/* Highest roof under a point. Lintels and bridges above the aircraft do not count */
+export function roofAt(x, z, y) {
+  const X = wrap(x - city.x),
+    Z = wrap(z - city.z);
+  let h = -1e3;
+  if (hypot(X, Z) > 6500) return h;
+  for (const b of grid.get(floor(X / G) * 4096 + floor(Z / G)) || []) {
+    if (b.y1 < h || b.y0 > y + 4) continue;
+    const dx = X - b.x,
+      dz = Z - b.z;
+    if (Math.abs(dx * b.c - dz * b.s) < b.w + 12 && Math.abs(dx * b.s + dz * b.c) < b.d + 12) h = b.y1;
+  }
+  return h;
+}
+/* ---------- drawing ---------- */
+const RES = 4096,
+  HALF = 2150;
+const sunCam = new THREE.OrthographicCamera(-HALF, HALF, HALF, -HALF, 1, 9000),
+  depthMat = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide }),
+  last = new THREE.Vector3(0, -2, 0);
+let csRT, movers;
+export function buildCity() {
+  const map = new THREE.DataTexture(drawMap(boxes), MAP, MAP, THREE.RGBAFormat, THREE.UnsignedByteType);
+  map.magFilter = THREE.LinearFilter;
+  map.minFilter = THREE.LinearMipmapLinearFilter;
+  map.generateMipmaps = true;
+  map.anisotropy = 8;
+  map.needsUpdate = true;
+  U.uCm.value = map;
+  finish();
+  const t = new THREE.DepthTexture(RES, RES, THREE.UnsignedIntType);
+  csRT = new THREE.WebGLRenderTarget(RES, RES, { depthTexture: t, depthBuffer: true });
+  U.uCs.value = t;
+  scene.add(town);
+  life();
+}
+const fr = new THREE.Frustum(),
+  pm = new THREE.Matrix4(),
+  ball = new THREE.Sphere();
+/* Which parts are seen, and the sun shadow when the sun has moved */
+export function cityView() {
+  const x = cam.position.x + wrap(city.x - cam.position.x),
+    z = cam.position.z + wrap(city.z - cam.position.z),
+    D = hypot(x - cam.position.x, z - cam.position.z);
+  U.uCity.value.set(x, z, city.y, !state.sea && D < 15000 ? 1 : 0);
+  if (state.sea) return;
+  const s = U.uSun.value;
+  if (U.uCity.value.w && s.angleTo(last) > 0.003) {
+    last.copy(s);
+    sunCam.position.set(0, city.y + 60, 0).addScaledVector(s, 4500);
+    sunCam.up.set(0, Math.abs(s.y) > 0.98 ? 0 : 1, Math.abs(s.y) > 0.98 ? 1 : 0);
+    sunCam.lookAt(0, city.y + 60, 0);
+    sunCam.updateMatrixWorld();
+    U.uCsM.value.multiplyMatrices(sunCam.projectionMatrix, sunCam.matrixWorldInverse);
+    chunks.forEach((c) => (c.visible = true));
+    movers.forEach((c) => (c.visible = false));
+    town.overrideMaterial = depthMat;
+    R.setRenderTarget(csRT);
+    R.clear();
+    R.render(town, sunCam);
+    town.overrideMaterial = null;
+  }
+  cam.updateMatrixWorld();
+  fr.setFromProjectionMatrix(pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  for (const c of chunks) {
+    ball.copy(c.geometry.boundingSphere);
+    ball.center.x += x;
+    ball.center.z += z;
+    const d = ball.center.distanceTo(cam.position) - ball.radius;
+    c.visible = d < (c.det ? 2600 : 26000) && fr.intersectsSphere(ball);
+  }
+  movers.forEach((c) => (c.visible = D < 5000));
+}
+/* ---------- street life: haulers on the roads, people near the pads and gates ---------- */
+const cars = [],
+  o3 = new THREE.Object3D();
+function life() {
+  const mat = stone(1),
+    car = loose(() => {
+      box(0, 0.7, 0, 4.2, 1.5, 0.8, C.steel, M.metal);
+      box(2.7, 1.5, 0, 1.3, 1.4, 1.5, C.ochre, M.metal, { t: 0.8 });
+      box(3.85, 1.9, 0, 0.2, 1.1, 0.7, C.dark, M.dark);
+      box(-1.4, 1.5, 0, 2.6, 1.5, 1.9, C.brown, M.metal);
+      for (const x of [-2.8, 0, 2.8]) box(x, 0, 0, 0.75, 1.7, 1.3, C.dark, M.metal);
+      box(4.25, 1, 0, 0.1, 1.1, 0.25, C.lamp, M.lamp);
+    }),
+    man = loose(() => {
+      box(0, 0, 0, 0.2, 0.26, 1.35, [0.2, 0.15, 0.11], M.cloth, { t: 0.7 });
+      box(0, 1.35, 0, 0.14, 0.14, 0.32, [0.3, 0.22, 0.16], M.cloth);
+    }),
+    NC = 46,
+    NM = 170,
+    a = new THREE.InstancedMesh(car, mat, NC),
+    b = new THREE.InstancedMesh(man, mat, NM);
+  for (let i = 0; i < NC; i++) {
+    const r = roads[i % 3 == 0 ? 0 : floor(rnd() * roads.length)],
+      L = r.p.slice(1).reduce((s, p, k) => s + hypot(p[0] - r.p[k][0], p[1] - r.p[k][1]), 0);
+    cars.push({ r, L, d: rnd() * L, v: (6 + rnd() * 7) * (rnd() < 0.5 ? -1 : 1) });
+  }
+  for (let i = 0; i < NM; i++) {
+    const r = roads[floor(rnd() * roads.length)],
+      k = floor(rnd() * (r.p.length - 1)),
+      t = rnd(),
+      p = r.p[k],
+      e = r.p[k + 1],
+      l = hypot(e[0] - p[0], e[1] - p[1]),
+      s = (rnd() < 0.5 ? -1 : 1) * (r.w - 1 - rnd() * 3),
+      x = p[0] + (e[0] - p[0]) * t - ((e[1] - p[1]) / l) * s,
+      z = p[1] + (e[1] - p[1]) * t + ((e[0] - p[0]) / l) * s;
+    o3.position.set(x, gy(x, z), z);
+    o3.rotation.set(0, rnd() * 6, 0);
+    o3.updateMatrix();
+    b.setMatrixAt(i, o3.matrix);
+  }
+  movers = [a, b];
+  for (const m of movers) {
+    m.frustumCulled = false;
+    town.add(m);
+  }
+}
+export function cityTick(dt) {
+  if (!movers || U.uCity.value.w < 0.5) return;
+  if (hypot(wrap(cam.position.x - city.x), wrap(cam.position.z - city.z)) > 5000) return;
+  cars.forEach((c, i) => {
+    c.d += c.v * dt;
+    if (c.d < 0 || c.d > c.L) {
+      c.v = -c.v;
+      c.d = Math.max(0, Math.min(c.L, c.d));
     }
-    T(tb(13, 68, 15, 68, 22, 602, 117), och);
-    T(tb(15.6, 66, 15.8, 66, 1, 602, 125), win);
-    for (let k = -6; k <= 6; k++) T(tb(15, 1.2, 17, 1.2, 19, 602, 118, k * 9.5), umb);
-    for (const R of [262, 430]) {
-      T(tb(6, 52, 7, 52, 12, R, 78), och);
-      T(tb(6.5, 50, 6.5, 50, 0.6, R, 83), win);
-      for (const u of [-1, 1]) {
-        T(tb(9, 6.5, 5, 4.5, 98, R, -3, u * 51), umb);
-        T(tb(9.2, 0.7, 5.2, 0.7, 70, R, 8, u * 51), drk);
-      }
+    let d = c.d,
+      k = 1,
+      l;
+    while (
+      (l = hypot(c.r.p[k][0] - c.r.p[k - 1][0], c.r.p[k][1] - c.r.p[k - 1][1])) < d &&
+      k < c.r.p.length - 1
+    ) {
+      d -= l;
+      k++;
     }
-    T(tb(256, 30, 256, 30, 0.5, 330, 0), [0.33, 0.215, 0.14]);
-    for (let k = 0; k < 14; k++)
-      for (const u of [-1, 1]) {
-        T(tb(0.9, 0.9, 0.45, 0.45, 7, 90 + k * 36, 0, u * 32), dk);
-        T(tb(0.5, 0.5, 0.5, 0.5, 0.9, 90 + k * 36, 7, u * 32), win);
-      }
-    // plaza: four blade ribs rise to a high ring
-    class Leg extends THREE.Curve {
-      getPoint(t, o = V3()) {
-        const R = lerp(124, 30, t ** 0.7),
-          e = PI / 4;
-        return o.set(cos(e) * R, t * 262 - 4, sin(e) * R);
-      }
-    }
-    T(flat(new THREE.TubeGeometry(new Leg(), 30, 6, 4)), och);
-    const li = new THREE.TubeGeometry(new Leg(), 30, 0.6, 5);
-    li.scale(0.945, 1, 0.945);
-    T(li, win);
+    const [p, e] = [c.r.p[k - 1], c.r.p[k]],
+      q = Math.sign(c.v),
+      ux = (e[0] - p[0]) / l,
+      uz = (e[1] - p[1]) / l,
+      x = p[0] + ux * d - uz * q * 6,
+      z = p[1] + uz * d + ux * q * 6;
+    o3.position.set(x, hAt(city.x + x, city.z + z), z);
+    o3.rotation.set(0, Math.atan2(-uz * q, ux * q), 0);
+    o3.updateMatrix();
+    movers[0].setMatrixAt(i, o3.matrix);
+  });
+  movers[0].instanceMatrix.needsUpdate = true;
+}
+/* Where dust rises: chimneys, roads and the lee of the wall */
+export function dustSource() {
+  const t = rnd();
+  if (t < 0.35 && A.stacks.length) {
+    const s = A.stacks[floor(rnd() * A.stacks.length)];
+    return { x: s[0], y: s[1], z: s[2], up: 3.5, k: 9 };
   }
-  const rg = new THREE.TorusGeometry(30, 6, 4, 40);
-  rg.rotateX(PI / 2);
-  rg.translate(0, 260, 0);
-  put(flat(rg), lime);
-  const r2 = new THREE.TorusGeometry(24.2, 0.6, 6, 48);
-  r2.rotateX(PI / 2);
-  r2.translate(0, 257, 0);
-  put(r2, win);
-  for (let k = 0; k < 3; k++) {
-    const g = new THREE.CylinderGeometry(0.5, 0.5, 30, 6);
-    g.rotateZ(PI / 2);
-    g.translate(15, 262, 0);
-    g.rotateY(k * 2.094);
-    put(g, dk);
+  if (t < 0.7) {
+    const r = roads[floor(rnd() * roads.length)],
+      k = floor(rnd() * (r.p.length - 1)),
+      e = rnd(),
+      x = r.p[k][0] + (r.p[k + 1][0] - r.p[k][0]) * e,
+      z = r.p[k][1] + (r.p[k + 1][1] - r.p[k][1]) * e;
+    return { x, y: gy(x, z) + 1.5, z, up: 1.3, k: 11 };
   }
-  cyl(0.6, 3.4, 72, 0, 262, 0, och, 6);
-  cyl(64, 68, 3, 0, -1.4, 0, [0.4, 0.29, 0.21], 64);
-  cyl(55, 55, 0.12, 0, 1.6, 0, [0.17, 0.13, 0.1], 64);
-  {
-    const g = new THREE.RingGeometry(40, 41.6, 72);
-    g.rotateX(-PI / 2);
-    g.translate(0, 1.8, 0);
-    put(g, [0.8, 0.72, 0.6]);
-    const p = new THREE.RingGeometry(13, 14.4, 56);
-    p.rotateX(-PI / 2);
-    p.translate(0, 1.8, 0);
-    put(p, [0.8, 0.72, 0.6]);
-  }
-  for (const v of [-1, 1]) {
-    const g = new THREE.BoxGeometry(1.6, 0.05, 15);
-    g.rotateY(v * 0.45);
-    g.translate(v * 3.2, 1.79, 0);
-    put(g, [0.8, 0.72, 0.6]);
-  }
-  for (let k = 0; k < 24; k++)
-    cyl(0.4, 0.5, 0.9, cos((k * PI) / 12) * 60, 1.6, sin((k * PI) / 12) * 60, [6, 3.2, 1.4], 6);
-  inst(merge(G), objMat(0, 1), [city]);
+  const a = (rnd() - 0.5) * 3.4,
+    x = cos(a) * 1740,
+    z = sin(a) * 1740;
+  return { x, y: gy(x, z) + 3, z, up: 1.6, k: 17 };
 }

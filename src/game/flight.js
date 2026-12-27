@@ -23,7 +23,7 @@ import {
   tv,
   tw,
 } from '../core/util.js';
-import { PL, S, ST, WIND, state } from '../core/state.js';
+import { S, ST, WIND, state } from '../core/state.js';
 import { say } from '../core/messages.js';
 import {
   P,
@@ -35,7 +35,6 @@ import {
   slope,
   solids,
   station,
-  towns,
   wet as brine,
   windAt,
   wrap,
@@ -44,6 +43,7 @@ import { U } from '../core/renderer.js';
 import { BIG, bigA, bigH, bigU } from '../world/waves.js';
 import { onStrip, strip } from '../world/runway.js';
 import { dredges } from '../world/dredge.js';
+import { cityHit } from '../world/city.js';
 import { hitCarrier } from '../world/carrier.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
@@ -51,6 +51,7 @@ import { DN, dP, puff } from '../effects/dust.js';
 import { FN, fP } from '../effects/flares.js';
 import { ping, thump } from '../core/sound.js';
 import { shiftWorld } from '../effects/sand.js';
+import { topAt, wayOut } from './avoid.js';
 import { landHeli, resetOrni, stepOrni } from './ornithopter.js';
 
 /* Dry ground, brine, or Orrin's shallow sea, which is deep only under the great wave */
@@ -58,8 +59,8 @@ const isWet = (x, z) => (state.sea ? bigH(x, z) > 3 : brine(x, z));
 export const G = 9.81,
   VREF = 74; // approach speed of a runway aircraft, m/s
 export function spawn() {
-  // near the station, facing it, with the ringed planet ahead
-  const d = V3(PL.x, 0, PL.z).normalize();
+  // outside the mouth of the basin: the station first, then the mountains and the capital
+  const d = V3(wrap(city.x - station.x), 0, wrap(city.z - station.z)).normalize();
   S.p.set(station.x - d.x * 1500, 0, station.z - d.z * 1500);
   if (state.sea) {
     // west of Vael, with the great wave behind
@@ -142,7 +143,7 @@ export function step(dt, I) {
     sn = ST.near,
     tb = (0.5 + 1.2 * lo + sn * 3.2) * (calm ? 0.3 : 1);
   wind.multiplyScalar(1 + sn * (1.5 + 0.5 * sin(T * 0.9)));
-  wind.y += 7 * ST.i * exp(-(((stormEdge() - 120) / 260) ** 2)) * (S.p.y < 1150 ? 1 : 0);
+  wind.y += 7 * ST.i * exp(-(((stormEdge() - 120) / 260) ** 2)) * (S.p.y < 1500 ? 1 : 0);
   wind.y += tb * 0.7 * sin(T * 2.3 + S.p.x * 0.01) * sin(T * 1.1 + S.p.z * 0.013);
   if (state.sea) {
     // the face of the great wave pushes the air up
@@ -236,12 +237,14 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       dz = vh > 12 ? S.v.z / vh : e.z / l,
       cl = S.mode ? 20 : Q.jet ? 40 : 36;
     if (A && !S.landed)
-      for (const t of [1, 2, 3.5, 5.5, 8, 12]) {
+      for (const t of [1, 2, 3.5, 5.5, 8, 10, 12, 15, 18]) {
         const d = sp * t,
-          g = gAt(S.p.x + dx * d, S.p.z + dz * d, t) + min(cl, cl * t * 0.4);
+          g = (t > 6 || S.mode ? gAt : topAt)(S.p.x + dx * d, S.p.z + dz * d, t) + min(cl, cl * t * 0.4);
         n = max(n, (g - S.p.y) / d);
       }
     S.tfa = Math.atan(n);
+    S.av =
+      A && !S.landed && !S.mode && !S.psT && abs(I.roll) < 0.05 && !I.fold ? wayOut(dt, dx, dz, sp, 0.24) : 0;
   }
   const climb = A && !S.mode && abs(I.pitch) < 0.05 ? clamp(S.tfa, 0, 0.42) : 0;
   // runway aircraft: automatic throttle on approach, and a floor under the speed
@@ -426,7 +429,14 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
   if (A) {
     // fly-by-wire: the jets hold the bank where the pilot leaves it, and settle only when almost level
     if (abs(I.roll) < 0.05)
-      wr -= bank * lerp(1.6, Q.lev, fast) * (abs(bank) < (Q.jet && !S.mode ? 0.12 : 1.9) ? 1 : 0);
+      if (S.av) wr += (-S.av * 1.2 - bank) * 1.8;
+      else
+        wr -=
+          (S.avK ? 1.4 : 1) *
+          bank *
+          lerp(1.6, Q.lev, fast) *
+          (abs(bank) < (Q.jet && !S.mode && !S.avK ? 0.12 : 1.9) ? 1 : 0);
+    S.avK = S.av ? 4 : abs(I.roll) > 0.05 ? 0 : max(0, (S.avK || 0) - dt); // level the wings again afterwards
     if (fast > 0.6) {
       if (abs(I.pitch) > 0.05 || (S.hold === null && !(S.out > 0)) || cos(bank) < 0.25 || S.psT > 4.5 || rec)
         S.hold = clamp(ga, -1.2, 1.2);
@@ -627,21 +637,19 @@ function obstacles() {
       hypot(wrap(S.p.x - o.x), wrap(S.p.z - o.z)) < o.r + 1.5
     )
       return crash(o.m);
-  if (!state.sea && !city.seen && state.playing && hypot(wrap(S.p.x - city.x), wrap(S.p.z - city.z)) < 1300) {
-    city.seen = true;
-    say('Meridane. Fly in through a gate and land on the plaza');
+  if (!state.sea) {
+    const hit = cityHit(S.p.x, S.p.y, S.p.z);
+    if (hit) return crash(hit);
   }
-  for (const L of state.sea ? [] : [towns, groves])
-    for (const o of L)
-      if (
-        !o.seen &&
-        state.playing &&
-        hypot(wrap(S.p.x - o.x), wrap(S.p.z - o.z)) < 650 &&
-        S.p.y - o.y < 600
-      ) {
-        o.seen = true;
-        say(L == towns ? o.name + ', a wind-tower town' : 'Glass grove: spires made by lightning');
-      }
+  if (!state.sea && !city.seen && state.playing && hypot(wrap(S.p.x - city.x), wrap(S.p.z - city.z)) < 3600) {
+    city.seen = true;
+    say('Meridane, the capital. Follow the avenue from the main gate to the plaza');
+  }
+  for (const o of state.sea ? [] : groves)
+    if (!o.seen && state.playing && hypot(wrap(S.p.x - o.x), wrap(S.p.z - o.z)) < 650 && S.p.y - o.y < 600) {
+      o.seen = true;
+      say('Glass grove: spires made by lightning');
+    }
   // keep coordinates small: the world repeats
   for (const c of ['x', 'z']) {
     const o = S.p[c] < 0 ? P : S.p[c] >= P ? -P : 0;

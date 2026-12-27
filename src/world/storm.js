@@ -15,7 +15,7 @@ export function callStorm(gap = 1300) {
     s = sin(a),
     dx = WIND.x * c - WIND.z * s,
     dz = WIND.x * s + WIND.z * c;
-  ST.r = 2100 + rnd() * 900;
+  ST.r = 3200 + rnd() * 1500;
   ST.x = S.p.x - dx * (ST.r + gap);
   ST.z = S.p.z - dz * (ST.r + gap);
   ST.on = true;
@@ -57,7 +57,7 @@ export function stormTick(dt) {
   }
   ST.i += clamp((ST.on ? 1 : 0) - ST.i, -dt / 14, dt / 9);
   const e = stormEdge(),
-    y = S.p.y / 1150;
+    y = S.p.y / 1500;
   ST.near = ST.i * ss(260, -260, e) * (1 - ss(0.72, 1.05, y / max(ST.i, 0.05)));
   if (state.playing && ST.on && !ST.warn && ST.near > 0.3) {
     ST.warn = true;

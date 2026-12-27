@@ -8,7 +8,10 @@ import './core/renderer.js';
 import './world/waves.js';
 import './core/meshes.js';
 import './world/runway.js';
-import './world/city-plan.js';
+import './world/city/layout.js';
+import './world/city/kit.js';
+import './world/city/parts.js';
+import './world/city.js';
 import './world/build.js';
 import './world/landing.js';
 import './world/ground.js';
@@ -26,7 +29,6 @@ import './game/weapons.js';
 import './effects/sand.js';
 import './world/sea.js';
 import './world/carrier.js';
-import './world/city.js';
 import './world/dredge.js';
 import './world/objects.js';
 import './world/time.js';
@@ -52,10 +54,8 @@ import {
   groves,
   hAt,
   masts,
-  plan,
   solids,
   station,
-  towns,
 } from './world/terrain.js';
 import { R, U, cam, scene } from './core/renderer.js';
 import { buildWorld } from './world/build.js';
@@ -80,6 +80,9 @@ import { dredgeTick, dredges } from './world/dredge.js';
 import { markAt } from './world/dredge/marks.js';
 import { callLift, history, order, stepDredge } from './world/dredge/sim.js';
 import { dredgeSound } from './core/sound-dredge.js';
+import { cityHit, cityTick } from './world/city.js';
+import { boxes, chunks } from './world/city/kit.js';
+import { pads } from './world/city/layout.js';
 import { buildObjects } from './world/objects.js';
 import { dayTick, hour, setHour, setTime } from './world/time.js';
 import { Hh, W, renderFrame, resize } from './core/post.js';
@@ -142,7 +145,10 @@ function advance(dt) {
   if (state.sea) {
     sprayTick(dt);
     carrierTick();
-  } else dredgeTick(dt);
+  } else {
+    dredgeTick(dt);
+    cityTick(dt);
+  }
   sandTick(dt);
   vortexTick(dt);
   mix();
@@ -197,7 +203,7 @@ async function boot(d) {
   worlds.sea.forEach((o) => (o.visible = false));
   spawn();
   const s = d?.s;
-  let t = 16.56;
+  let t = 8.7;
   if (s && s.p) {
     S.p.fromArray(s.p);
     S.v.fromArray(s.v);
@@ -227,9 +233,11 @@ async function boot(d) {
   window.SW = {
     city,
     dredges,
-    plan,
+    boxes,
+    pads,
+    chunks,
+    cityHit,
     popFlares,
-    towns,
     groves,
     devils,
     crests,

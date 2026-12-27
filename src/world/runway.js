@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PI, abs, cos, floor, hypot, max, min, sin } from '../core/util.js';
 import { S, state } from '../core/state.js';
-import { CELL, ROCK, arches, at, city, hAt, masts, solids, station, towns, groves, wrap } from './terrain.js';
+import { CELL, ROCK, arches, at, city, hAt, masts, solids, station, groves, wrap } from './terrain.js';
 import { inst, merge, objMat, paint } from '../core/meshes.js';
 
 /* dx, dz: direction of the centre line; L, W: length and width in metres */
@@ -19,13 +19,13 @@ export const onStrip = (x, z, m = 0) => {
 };
 export function findRunway(avoid) {
   const s = STRIP.desert,
-    keep = [...solids, ...arches, ...masts, ...towns, ...groves];
+    keep = [...solids, ...arches, ...masts, ...groves];
   let best = 1e9;
   for (let i = 0; i < 4096; i++) {
-    const x = (i % 64) * 256,
-      z = floor(i / 64) * 256,
+    const x = (i % 64) * 512,
+      z = floor(i / 64) * 512,
       far = hypot(wrap(x - station.x), wrap(z - station.z));
-    if (far < 800 || far > 10500 || hypot(wrap(x - city.x), wrap(z - city.z)) < 2200) continue;
+    if (far < 800 || far > 10500 || hypot(wrap(x - city.x), wrap(z - city.z)) < 6500) continue;
     if (avoid.some((d) => hypot(wrap(x - d.x), wrap(z - d.z)) < 1100)) continue;
     for (let k = 0; k < 8; k++) {
       const a = (k * PI) / 8,

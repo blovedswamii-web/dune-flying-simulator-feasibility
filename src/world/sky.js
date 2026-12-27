@@ -12,7 +12,7 @@ const skyMat = new THREE.ShaderMaterial({
   fragmentShader:
     COMMON +
     `uniform vec3 uPl,uDay;uniform float uSea;varying vec3 vD;
-void main(){vec3 d=normalize(vD),c=skyL(d,0.);float up=smoothstep(-.01,.12,d.y);
+void main(){vec3 d=normalize(vD),c=skyL(normalize(vec3(d.x,max(d.y,.012),d.z)),0.);float up=smoothstep(-.01,.12,d.y);
  vec3 X=normalize(cross(uPl,vec3(.25,1.,.1))),Y=cross(X,uPl);float r=uSea>.5?.33:.105;vec2 q=vec2(dot(d,X),dot(d,Y))/r;float f=dot(d,uPl),b=dot(q,q);vec3 add=vec3(0.);
  vec3 ls=normalize(uDay*.9-uPl*.25+vec3(0.,.15,0.));bool on=f>0.&&b<1.;
  if(on){vec3 n=X*q.x+Y*q.y-uPl*sqrt(1.-b);float la=dot(n,normalize(vec3(.28,1.,.3)));float bd=texture2D(uNoise,vec2(.2+q.x*.012,la*.33)).r;

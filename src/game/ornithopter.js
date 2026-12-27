@@ -1,6 +1,7 @@
 /* Flight physics of the Sirocco: a rigid body that only forces and torques move.
    The wing forces are averages over a wingbeat. The same six wing commands drive the physics and the animation. */
 import * as THREE from 'three';
+import { topAt, wayOut } from './avoid.js';
 import {
   $,
   PI,
@@ -250,7 +251,9 @@ export function stepOrni(dt, I, env, crash, kick) {
       let n = -1;
       for (const t of [1, 2, 3.5, 5.5, 8, 12]) {
         const d = max(vh, 28) * t,
-          g = gAt(S.p.x + (S.v.x / vh) * d, S.p.z + (S.v.z / vh) * d, t) + min(38, 15 * t) * ss(8, 24, vh);
+          g =
+            (t > 3.6 || vh < 14 ? gAt : topAt)(S.p.x + (S.v.x / vh) * d, S.p.z + (S.v.z / vh) * d, t) +
+            min(38, 15 * t) * ss(8, 24, vh);
         n = max(n, (g - S.p.y) / d);
       }
       esc = clamp(n * vh, 0, 17);
@@ -292,7 +295,10 @@ export function stepOrni(dt, I, env, crash, kick) {
       kT = lean * 0.3;
     }
     // sideways: slide at low speed, a leaning turn at high speed
+    const vh = hypot(S.v.x, S.v.z),
+      av = !slide && !S.landed && vh > 25 ? wayOut(dt, S.v.x / vh, S.v.z / vh, vh, S.glide ? 0.02 : 0.2) : 0;
     if (slide) bT = -side * lerp(0.34, S.glide ? 0.75 : 0.98, fast);
+    else if (av) bT = -av * 0.8;
     else {
       const hold = O.hover ? 0.5 * TU.hold : 0.24;
       bT = (-clamp(-vr * hold, -3.2, 3.2) / G) * (1 - fast) * ss(0.1, 1.1, O.rel);

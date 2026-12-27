@@ -82,6 +82,7 @@ function light() {
     if (s.y < 0.01) U.uSun.value.setY(0.01).normalize();
   }
   U.uSunE.value.set(...E);
+  U.uNight.value = ss(5, -4, el);
   let i = 1;
   while (EX[i][0] < el) i++;
   exposure =

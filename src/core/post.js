@@ -7,6 +7,7 @@ import { craft } from '../aircraft/parts.js';
 import { maskCam, maskMat } from '../aircraft/data.js';
 import { exposure } from '../world/time.js';
 import { dredgeShadow, nearD, nearest } from '../world/dredge.js';
+import { cityView } from '../world/city.js';
 import { STACKS } from '../world/dredge/model.js';
 
 export let main,
@@ -65,6 +66,7 @@ export function renderFrame() {
   U.uMaskM.value.multiplyMatrices(maskCam.projectionMatrix, maskCam.matrixWorldInverse);
   const vis = craft.visible;
   dredgeShadow();
+  cityView();
   R.setClearColor(0, 1);
   // the craft alone, from the sun, gives its ground shadow
   const hid = scene.children.filter((o) => o !== craft && o.visible);
@@ -111,7 +113,13 @@ export function renderFrame() {
     f.heat.value.set(
       h.y * 0.5 + 0.5,
       (-r.y * cam.aspect) / max(0.2, hypot(r.x, r.z)),
-      abs(d.y) > 0.9 || calm ? 0 : ss(0.05, 0.35, U.uSun.value.y) * ss(1100, 150, S.agl) * (1 - ST.near),
+      abs(d.y) > 0.9 || calm
+        ? 0
+        : ss(0.05, 0.35, U.uSun.value.y) *
+            ss(1100, 150, S.agl) *
+            (1 - ST.near) *
+            ss(900, 3600, hypot(U.uCity.value.x - cam.position.x, U.uCity.value.y - cam.position.z)) *
+            0.75,
     );
   }
   {

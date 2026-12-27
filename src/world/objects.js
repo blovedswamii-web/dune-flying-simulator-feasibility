@@ -1,7 +1,7 @@
 /* Arches, masts, station, towns and groves */
 import * as THREE from 'three';
 import { PI, V3, abs, cos, floor, hypot, lerp, rnd, sin, sqrt } from '../core/util.js';
-import { CELL, P, ROCK, arches, at, groves, hAt, masts, solids, station, towns } from './terrain.js';
+import { CELL, P, ROCK, arches, at, groves, hAt, masts, solids, station } from './terrain.js';
 import { inst, merge, objMat, paint } from '../core/meshes.js';
 import { buildCity } from './city.js';
 import { buildDredge } from './dredge.js';
@@ -48,7 +48,7 @@ export function buildObjects() {
   bg.computeVertexNormals();
   paint(bg, 0.3, 0.2, 0.2);
   const B = [];
-  for (let n = 0; n < 200000 && B.length < 2600; n++) {
+  for (let n = 0; n < 400000 && B.length < 4200; n++) {
     const x = rnd() * P,
       z = rnd() * P,
       r = at(ROCK, (x / CELL) | 0, (z / CELL) | 0);
@@ -58,6 +58,8 @@ export function buildObjects() {
       nr = at(ROCK, ((x + cos(a) * 90) / CELL) | 0, ((z + sin(a) * 90) / CELL) | 0) > 0.1 ? 0.1 : 0;
     }
     if (nr < 0.03 || nr > 0.3) continue;
+    // rock falls lie in groups, not in a line along the foot of the cliff
+    if ((sin(floor(x / 260) * 12.9 + floor(z / 260) * 78.2) * 43758.5) % 1 < 0.45) continue;
     const h = hAt(x, z);
     if (h < 1) continue;
     const s = 1 + rnd() ** 5 * 15;
@@ -91,89 +93,13 @@ export function buildObjects() {
     M.push(paint(s, ...dk));
   }
   inst(merge(M), plain, masts);
-  buildCity(plain, C, { teal, dk, bone });
+  buildCity();
   buildDredge();
-  // town: tall slotted wind towers around half-buried cistern domes, joined by curved walls
-  const och = [0.56, 0.4, 0.27],
-    pale = [0.7, 0.6, 0.47],
-    T = [],
-    tw0 = [];
   let sd = 11;
   const q = () => {
     sd = (sd * 16807) % 2147483647;
     return sd / 2147483647;
   };
-  const box = (w, h, d, x, y, z, a, col) => {
-    const g = new THREE.BoxGeometry(w, h, d);
-    g.rotateY(a);
-    g.translate(x, y + h / 2, z);
-    T.push(paint(g, ...col));
-  };
-  for (let k = 0; k < 34; k++) {
-    const a = k * 2.4 + q(),
-      R = 14 + sqrt(k / 34) * 125,
-      x = cos(a) * R,
-      z = sin(a) * R,
-      h = (16 + q() * 30) * (1.25 - R / 190) + (k < 3 ? 26 : 0),
-      w = 4.5 + q() * 4,
-      rot = q() * PI;
-    if (tw0.some((t) => hypot(t.x - x, t.z - z) < t.w + w + 3)) continue;
-    tw0.push({ x, z, w, h: h + 6 });
-    const g = new THREE.CylinderGeometry(w * 0.62, w, h, 6);
-    g.translate(x, h / 2 - 2, z);
-    T.push(paint(g, ...(q() < 0.5 ? och : pale)));
-    for (let j = 0; j < 4; j++) {
-      const b = rot + (j * PI) / 2;
-      box(w * 0.16, h * 0.34, w * 0.55, x + cos(b) * w * 0.62, h * 0.6, z - sin(b) * w * 0.62, b, dk);
-    }
-    const cap = new THREE.CylinderGeometry(w * 0.86, w * 0.66, 1.6, 6);
-    cap.translate(x, h - 1.4, z);
-    T.push(paint(cap, ...teal));
-    if (k % 2) {
-      const f = new THREE.CylinderGeometry(w * 1.0, w * 0.1, 4.2, 3, 1, true);
-      f.rotateY(rot);
-      f.translate(x, h + 1.6, z);
-      T.push(paint(f, ...pale));
-    }
-    for (let j = 0; j < 5; j++) {
-      const b = q() * 6.3,
-        y = 2 + q() * h * 0.5,
-        rr = lerp(w, w * 0.62, y / h) * 0.93;
-      box(0.35, 1.1, 0.8, x + cos(b) * rr, y, z - sin(b) * rr, b, q() < 0.7 ? [2.9, 1.95, 1.3] : dk);
-    }
-    T.push(C(0.12, 0.12, 7 + q() * 6, x, h, z, dk, 4));
-  }
-  for (let k = 0; k < 11; k++) {
-    const a = k * 0.571 + 0.3,
-      R = 62 + (k % 3) * 30,
-      rr = 9 + q() * 9,
-      x = cos(a) * R,
-      z = sin(a) * R;
-    if (tw0.some((t) => hypot(t.x - x, t.z - z) < t.w + rr)) continue;
-    const g = new THREE.SphereGeometry(rr, 28, 10, 0, 2 * PI, 0, PI / 2);
-    g.scale(1, 0.55, 1);
-    g.translate(x, -0.5, z);
-    T.push(paint(g, ...pale), C(rr * 1.02, rr * 1.06, 2.2, x, -0.6, z, teal, 28));
-  }
-  for (const R of [52, 98, 146])
-    for (let k = 0; k < 40; k++) {
-      if ((k * 7 + R) % 11 < 3) continue;
-      const a = (k * PI) / 20;
-      box(R * 0.16, R > 120 ? 7 : 3.5, 1.6, cos(a) * R, -1, sin(a) * R, PI / 2 - a, och);
-    }
-  inst(merge(T), plain, towns);
-  for (const t of towns)
-    for (const b of tw0) {
-      const c = cos(t.a),
-        s = sin(t.a);
-      solids.push({
-        x: t.x + b.x * c + b.z * s,
-        z: t.z - b.x * s + b.z * c,
-        y: t.y + b.h,
-        r: b.w + 1.5,
-        m: 'You hit a wind tower',
-      });
-    }
   // glass groves: fused, branching spires left by lightning
   const sp = [],
     br = (x, y, z, dx, dz, h, r0, lv) => {

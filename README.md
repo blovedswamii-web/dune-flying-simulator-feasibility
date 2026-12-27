@@ -2,11 +2,11 @@
 
 A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-35B or an F-22A over two original planets: Tevaar, a desert, and Orrin, an ocean with one enormous wave.
 
-![The Sirocco flies through a gate of Meridane](docs/city.jpg)
+![Meridane, the capital of Tevaar](docs/city.jpg)
 
 | The desert and the city of Meridane | The Sirocco |
 |---|---|
-| ![Meridane behind its rock reef](docs/desert.jpg) | ![The Sirocco ornithopter](docs/sirocco.jpg) |
+| ![The citadel of Meridane](docs/desert.jpg) | ![The Sirocco ornithopter](docs/sirocco.jpg) |
 
 ![A fulgur dredge at work](docs/dredge.jpg)
 
@@ -44,8 +44,9 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 
 ## What is in it
 
-- **Tevaar:** a 16 km desert that repeats without an edge, with dunes, mesas, canyons, salt pans, glass groves and four wind-tower towns.
-- **Meridane:** a walled city that you can fly through and land in.
+- **Tevaar:** a 32 km desert that repeats without an edge. A mountain range, about 1,600 m at its highest, stands against the wind and curves around a bedrock basin. Outside the basin come gravel plains, small dunes, then sand seas, megadunes, mesas and canyons.
+- **Meridane:** the capital, inside the basin. It has a citadel 1,200 m long, state halls around a plaza, dense housing, a military base, industry, sealed water stores, a wall that joins the cliffs, three gates and 17 landing pads. Its street shadows follow the sun.
+- **Flight assist:** climbs over ground and roofs ahead, and turns away when a climb is not enough.
 - **Dredges:** two mining machines, 120 m long, on eight crawlers. They dig fulgur (glass that lightning makes in the sand), wash it, fill their bins and leave a trench, tracks and waste ridges. A lift frame with six rotors carries a full dredge to new ground.
 - **Day and night:** the sun moves all the time. One day takes 48 minutes; you can change this in the menu.
 - **Desert:** crescent, long, cross and star dunes, gravel plains, dry channels, mesas, arches and basalt.
@@ -131,6 +132,7 @@ The flight assist climbs over high ground and the great wave, but it does not av
 | `src/main.js` | Start-up and main loop |
 | `src/core/` | Shared state, renderer, final image, sound |
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
+| `src/world/city/` | Meridane: street plan, architecture, stone material |
 | `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground, lift frame |
 | `src/aircraft/` | The F-35B, the F-22A and the flight data |
 | `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |

@@ -19,16 +19,14 @@ import {
   hAt,
   height,
   masts,
-  plan,
   pn,
   slope,
   station,
   tick,
-  towns,
   wrap,
 } from './terrain.js';
 import { U, shTex } from '../core/renderer.js';
-import { cityPlan } from './city-plan.js';
+import { cityPlan } from './city.js';
 
 export async function buildWorld() {
   const o = [0, 0, 0, 0],
@@ -49,42 +47,8 @@ export async function buildWorld() {
     }
   }
   await settle();
-  // Station on the calmest dry ground
-  let best = 1e9;
-  for (let n = 0; n < 4000; n++) {
-    const i = (rnd() * N) | 0,
-      j = (rnd() * N) | 0;
-    let lo = 1e9,
-      hi = -1e9,
-      wet = 0;
-    for (let a = 0; a < 12; a++) {
-      const q = at(H, (i + cos((a / 6) * PI) * 20) | 0, (j + sin((a / 6) * PI) * 20) | 0),
-        f = at(H, (i + cos((a / 6) * PI) * 70) | 0, (j + sin((a / 6) * PI) * 70) | 0);
-      lo = min(lo, q);
-      hi = max(hi, q);
-      if (f < 0) wet = 1;
-    }
-    let rk = 0;
-    for (let a = 0; a < 16; a++)
-      for (const d of [90, 170, 250])
-        rk += at(ROCK, (i + cos((a / 8) * PI) * d) | 0, (j + sin((a / 8) * PI) * d) | 0) > 0.1;
-    const s = hi - lo + (lo < 3 ? 500 : 0) + (wet ? 0 : 25) + rk * 4;
-    if (s < best) {
-      best = s;
-      station.x = i * CELL;
-      station.z = j * CELL;
-      station.y = (lo + hi) / 2;
-    }
-  }
-  const si = station.x / CELL,
-    sj = station.z / CELL;
-  for (let b = -45; b <= 45; b++)
-    for (let a = -45; a <= 45; a++) {
-      const k = ((sj + b) & (N - 1)) * N + ((si + a) & (N - 1));
-      H[k] = lerp(station.y, H[k], ss(100, 300, hypot(a, b) * CELL));
-    }
-  const far = (L, x, z, d) => L.every((m) => hypot(wrap(m.x - x), wrap(m.z - z)) > d);
-  // Meridane needs a wide, rock-free floor; the dredges need open sand
+  const far = (L, x, z, d) => L.every((m) => hypot(wrap(m.x - x), wrap(m.z - z)) > d),
+    cd = (x, z) => hypot(wrap(x - city.x), wrap(z - city.z));
   const flat = (R0, R1, x, z, y, k) => {
     const n = (R1 / CELL) | 0,
       ti = (x / CELL) | 0,
@@ -100,7 +64,7 @@ export async function buildWorld() {
   const site = (R, ok) => {
     let bs = 1e9,
       o = null;
-    for (let n = 0; n < 7000; n++) {
+    for (let n = 0; n < 16000; n++) {
       const x = rnd() * P,
         z = rnd() * P;
       if (!ok(x, z)) continue;
@@ -119,7 +83,7 @@ export async function buildWorld() {
         sm += h;
         rk += ROCK[i] > 0.05;
       }
-      const c = hi - lo + rk * 30;
+      const c = hi - lo + rk * 30 + (lo < 6 ? 60 : 0);
       if (c < bs) {
         bs = c;
         o = { x, z, y: sm / 27 };
@@ -127,98 +91,29 @@ export async function buildWorld() {
     }
     return o;
   };
-  const sd0 = (x, z) => hypot(wrap(x - station.x), wrap(z - station.z));
+  // The outpost stands outside the mouth of the basin, with the mountains in view
   Object.assign(
-    city,
-    site(1000, (x, z) => sd0(x, z) > 2300 && sd0(x, z) < 4200),
+    station,
+    site(300, (x, z) => wrap(x - city.x) > 5600 && cd(x, z) < 8600 && abs(wrap(z - city.z)) < 2600),
   );
-  city.x = Math.round(city.x / CELL) * CELL;
-  city.z = Math.round(city.z / CELL) * CELL;
-  flat(690, 1180, city.x, city.z, city.y, 1);
+  flat(110, 330, station.x, station.z, station.y, 1);
+  // The dredges work in open sand, a long way from the walls
   for (let n = 0; n < 2; n++) {
     const f = site(520, (x, z) => {
-      const c = hypot(wrap(x - city.x), wrap(z - city.z));
-      return c > 1900 && c < (n ? 7000 : 3600) && sd0(x, z) > 1200 && far(fields, x, z, 3000);
+      const c = cd(x, z),
+        s = hypot(wrap(x - station.x), wrap(z - station.z));
+      return c > 9000 && s > 2200 && s < (n ? 9000 : 4800) && far(fields, x, z, 3400);
     });
     if (f) {
       fields.push(f);
-      flat(470, 800, f.x, f.z, f.y, 0.8);
+      flat(470, 860, f.x, f.z, f.y, 0.8);
     }
   }
-  {
-    const n = (1500 / CELL) | 0,
-      ti = (city.x / CELL) | 0,
-      tj = (city.z / CELL) | 0;
-    for (let b = -n; b <= n; b++)
-      for (let a = -n; a <= n; a++) {
-        const x = a * CELL,
-          z = b * CELL,
-          R = hypot(x, z);
-        if (R < 820 || R > 1480) continue;
-        const i = ((tj + b) & (N - 1)) * N + ((ti + a) & (N - 1)),
-          u = ((ti + a) & (N - 1)) / N,
-          v = ((tj + b) & (N - 1)) / N,
-          c = -(x * WIND.x + z * WIND.z) / (R * hypot(WIND.x, WIND.z));
-        const e =
-            ss(0.12, 0.5, c + pn(u, v, 64, 41) * 0.16) *
-            ss(75, 170, min(abs(x), abs(z)) + pn(u, v, 128, 42) * 26),
-          q0 = R + pn(u, v, 64, 43) * 62 + pn(u, v, 256, 44) * 20,
-          f = ss(905, 960, q0) * ss(1420, 1130, q0) * e,
-          hh = f * (92 + pn(u, v, 64, 45) * 42 + pn(u, v, 256, 46) * 13),
-          st = 16,
-          tr = (floor(hh / st) + ss(0.45, 0.95, (hh / st) % 1)) * st;
-        if (hh > 1) {
-          H[i] += lerp(hh, tr, 0.75);
-          ROCK[i] = max(ROCK[i], ss(0.1, 0.3, f));
-        }
-      }
-  }
+  city.y = hAt(city.x, city.z);
   cityPlan();
-  const nearBig = (x, z) => hypot(wrap(x - city.x), wrap(z - city.z)) < 1500 || !far(fields, x, z, 950);
-  // Towns stand on level ground in the shelter of rock; glass groves stand out in the dunes
-  const names = ['Karrun', 'Osmet', 'Vel Tessa', 'Ondry'];
-  for (const lim of [45, 80, 140])
-    for (let n = 0; n < 9000 && towns.length < 4; n++) {
-      const x = rnd() * P,
-        z = rnd() * P,
-        h = hAt(x, z);
-      if (
-        h < 8 ||
-        nearBig(x, z) ||
-        at(ROCK, (x / CELL) | 0, (z / CELL) | 0) > 0.01 ||
-        !far(towns, x, z, 3400) ||
-        hypot(wrap(x - station.x), wrap(z - station.z)) < (towns.length ? 2600 : 1500) ||
-        (!towns.length && hypot(wrap(x - station.x), wrap(z - station.z)) > 3600)
-      )
-        continue;
-      let lo = 1e9,
-        hi = -1e9,
-        rk = 0;
-      for (let a = 0; a < 10; a++) {
-        const X = x + cos((a * PI) / 5) * 190,
-          Z = z + sin((a * PI) / 5) * 190,
-          q = hAt(X, Z);
-        lo = min(lo, q);
-        hi = max(hi, q);
-        rk +=
-          at(ROCK, ((x + cos((a * PI) / 5) * 520) / CELL) | 0, ((z + sin((a * PI) / 5) * 520) / CELL) | 0) >
-          0.4;
-        if (at(ROCK, (X / CELL) | 0, (Z / CELL) | 0) > 0.05 || q < 4) hi = 1e9;
-      }
-      if (hi - lo > lim || rk < 1) continue;
-      towns.push({ x, z, y: (lo + hi) / 2, a: rnd() * 6, name: names[towns.length] });
-    }
-  for (const T of towns) {
-    const ti = (T.x / CELL) | 0,
-      tj = (T.z / CELL) | 0;
-    for (let b = -46; b <= 46; b++)
-      for (let a = -46; a <= 46; a++) {
-        const k = ((tj + b) & (N - 1)) * N + ((ti + a) & (N - 1));
-        H[k] = lerp(T.y, H[k], ss(165, 360, hypot(a, b) * CELL));
-      }
-  }
+  const nearBig = (x, z) => cd(x, z) < 4200 || !far(fields, x, z, 950);
   slide(H, 1); // the levelled sites cut into dunes, so the sand slides once more
-  for (let n = 0; n < 40000 && groves.length < 16; n++) {
+  for (let n = 0; n < 40000 && groves.length < 26; n++) {
     const x = rnd() * P,
       z = rnd() * P,
       h = hAt(x, z);
@@ -228,14 +123,13 @@ export async function buildWorld() {
       at(ROCK, (x / CELL) | 0, (z / CELL) | 0) > 0 ||
       hypot(...slope(x, z)) > 0.4 ||
       !far(groves, x, z, 1500) ||
-      !far(towns, x, z, 900) ||
       hypot(wrap(x - station.x), wrap(z - station.z)) < (groves.length ? 800 : 600)
     )
       continue;
     groves.push({ x, z, name: 'Glass grove' });
   }
   // Rock arches stand on sand near the mesas
-  for (let n = 0; n < 30000 && arches.length < 7; n++) {
+  for (let n = 0; n < 30000 && arches.length < 12; n++) {
     const x = rnd() * P,
       z = rnd() * P,
       h = hAt(x, z),
@@ -244,7 +138,6 @@ export async function buildWorld() {
       h < 4 ||
       r > 0.02 ||
       nearBig(x, z) ||
-      !far(towns, x, z, 700) ||
       !far(arches, x, z, 2600) ||
       hypot(wrap(x - station.x), wrap(z - station.z)) < 700
     )
@@ -283,7 +176,7 @@ export async function buildWorld() {
   ];
   kinds.forEach(([nm, ok]) => {
     let c = 0;
-    for (let n = 0; n < 60000 && c < 2; n++) {
+    for (let n = 0; n < 90000 && c < 2; n++) {
       const x = rnd() * P,
         z = rnd() * P,
         h = hAt(x, z);
@@ -297,22 +190,6 @@ export async function buildWorld() {
   });
   groundData(pan, bas);
   CAST.set(H);
-  for (const b of plan) {
-    const n = ((b.w * 0.72) / CELL) | 0;
-    for (let j = -n; j <= n; j++)
-      for (let i = -n; i <= n; i++) {
-        const k =
-          ((((city.z + b.z) / CELL + j) | 0) & (N - 1)) * N + ((((city.x + b.x) / CELL + i) | 0) & (N - 1));
-        CAST[k] = max(CAST[k], city.y + b.h);
-      }
-  }
-  for (let a = 0; a < 720; a++) {
-    const x = cos((a * PI) / 360) * 600,
-      z = sin((a * PI) / 360) * 600;
-    if (min(abs(x), abs(z)) < 66) continue;
-    const k = (((city.z + z) / CELL + 0.5) & (N - 1)) * N + (((city.x + x) / CELL + 0.5) & (N - 1));
-    CAST[k] = max(CAST[k], city.y + 50);
-  }
   for (const A of arches) {
     const c = cos(A.a),
       s = sin(A.a);
@@ -347,9 +224,19 @@ async function settle() {
   slide(b, -1);
   await tick();
   for (let k = 0; k < N * N; k++) if (ROCK[k] <= 0.02) H[k] = (a[k] + b[k]) / 2;
+  slide(H, 1, 1.35, 1); // spires break off: no rock face of the mountains stays steeper than this
+  a.set(H);
+  for (let j = 0; j < N; j++)
+    for (let i = 0; i < N; i++) {
+      const k = j * N + i;
+      if (a[k] < 300 || ROCK[k] < 0.5) continue;
+      const s = at(a, i - 1, j) + at(a, i + 1, j) + at(a, i, j - 1) + at(a, i, j + 1);
+      H[k] = lerp(a[k], s / 4, 0.55 * ss(300, 480, a[k])); // weathered crests
+    }
+  await tick();
 }
-function slide(A, s) {
-  const lim = CELL * 0.605,
+function slide(A, s, g = 0.605, stone = 0) {
+  const lim = CELL * g,
     dia = lim * Math.SQRT2;
   {
     // s = 1: cut what is too high. s = -1: fill what is too low
@@ -359,7 +246,7 @@ function slide(A, s) {
           const j = f * j0,
             i = f * i0,
             k = (j & (N - 1)) * N + (i & (N - 1));
-          if (ROCK[k] > 0.02) continue;
+          if (stone ? A[k] < 520 : ROCK[k] > 0.02) continue;
           const up = ((j - f) & (N - 1)) * N;
           let v = A[k] * s;
           for (const [q, l] of [
@@ -368,7 +255,7 @@ function slide(A, s) {
             [up + ((i - 1) & (N - 1)), dia],
             [up + ((i + 1) & (N - 1)), dia],
           ])
-            if (ROCK[q] <= 0.02 && A[q] * s + l < v) v = A[q] * s + l;
+            if ((stone || ROCK[q] <= 0.02) && A[q] * s + l < v) v = A[q] * s + l;
           A[k] = v * s;
         }
   }
@@ -384,10 +271,10 @@ function groundData(pan, bas) {
         x = u * P,
         z = v * P;
       const n =
-        pn(u, v, 8, 70) * 0.9 + pn(u, v, 32, 71) * 0.5 + pn(u, v, 128, 72) * 0.34 + pn(u, v, 256, 73) * 0.2;
+        pn(u, v, 16, 70) * 0.9 + pn(u, v, 64, 71) * 0.5 + pn(u, v, 256, 72) * 0.34 + pn(u, v, 512, 73) * 0.2;
       let e = 0;
       for (const f of fields)
-        e = max(e, ss(560, 240, hypot(wrap(x - f.x), wrap(z - f.z)) + pn(u, v, 32, 74) * 150));
+        e = max(e, ss(560, 240, hypot(wrap(x - f.x), wrap(z - f.z)) + pn(u, v, 64, 74) * 150));
       const sl =
         hypot(
           at(H, i * 2 + 2, j * 2) - at(H, i * 2 - 2, j * 2),
@@ -413,7 +300,7 @@ export function sweepShadows(sun) {
 /* old = 1: a jump in time. Else the last shadows stay in the red channel, and the new ones fade in */
 function shadowData(o, both, k0 = 0, k1 = N * N, old) {
   for (let k = k0; k < k1; k++) {
-    const v = clamp((SH[k] - H[k]) * 5, 0, 255);
+    const v = Math.sqrt(clamp((SH[k] - H[k]) / 600, 0, 1)) * 255; // fine steps near the ground, 600 m at most
     o[k * 2 + 1] = v;
     o[k * 2] = both ? v : old[k * 2 + 1];
   }

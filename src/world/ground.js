@@ -1,7 +1,7 @@
 /* Terrain mesh and shader */
 import * as THREE from 'three';
 import { PI, V3, clamp } from '../core/util.js';
-import { CELL, GD, GN as TG, H, N, P, ROCK, at } from './terrain.js';
+import { CELL, GD, GN as TG, H, HD, HDA, N, P, RD, ROCK, at } from './terrain.js';
 import { COMMON, HF, U, scene, tex } from '../core/renderer.js';
 
 const GN = 256;
@@ -22,22 +22,23 @@ function ringGeo(hole) {
   g.setIndex(ix);
   return g;
 }
-const terrV = `precision highp float;precision highp sampler2D;uniform sampler2D uH;uniform vec3 uLev;varying vec3 vW;
+const terrV = `precision highp float;precision highp sampler2D;uniform sampler2D uH,uN,uHd;uniform vec3 uLev,uCam;varying vec3 vW;
 float hh(ivec2 i){return texelFetch(uH,i&${N - 1},0).r;}
 vec4 cw(float f){return vec4(((2.-f)*f-1.)*f,(3.*f-5.)*f*f+2.,((4.-3.*f)*f+1.)*f,(f-1.)*f*f)*.5;}
 float ht(vec2 p){p/=${CELL}.;vec2 b=floor(p);ivec2 i=ivec2(b);vec4 x=cw(p.x-b.x),y=cw(p.y-b.y);float s=0.;for(int q=0;q<4;q++){s+=y[q]*dot(x,vec4(hh(i+ivec2(-1,q-1)),hh(i+ivec2(0,q-1)),hh(i+ivec2(1,q-1)),hh(i+ivec2(2,q-1))));}return s;}
 void main(){vec2 g=position.xz;float e=max(abs(g.x),abs(g.y))/${GN / 2}.;g-=mod(g,2.)*smoothstep(.72,.93,e);vec2 p=uLev.xy+g*uLev.z;
- vW=vec3(p.x,max(ht(p),0.),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
+ float y=ht(p),d=length(vec3(p.x,y,p.y)-uCam);if(d<1500.){float r=textureLod(uN,(p/${CELL}.+.5)/${N}.,0.).z;if(r>0.)y+=r*${HDA}.*textureLod(uHd,(p/4.+.5)/${HD}.,0.).r*(1.-smoothstep(900.,1500.,d));}
+ vW=vec3(p.x,max(y,0.),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
 const terrF =
   COMMON +
-  `uniform sampler2D uG,uMk;uniform vec4 uFd[2],uGlow[2];uniform float uGust;uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;
+  `uniform sampler2D uG,uMk,uHd,uCm;uniform float uNight;uniform vec4 uFd[2],uGlow[2];uniform float uGust;uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;
 vec2 fwP;float lodP;vec3 nl(vec2 p,float s){return textureLod(uNoise,p/s,max(lodP-log2(s),0.)).rgb;} // for use inside branches
 // Wind ripples: k = whole waves across the map, w = bend. Long slope to windward, short steep lee. Returns the crest.
 float rip(vec2 p,vec2 k,float w,float a,inout vec2 s){float c=dot(p,k)/P,fw=dot(abs(k),fwP)/P,f=1.-smoothstep(.12,.42,fw);if(f<=0.)return 0.;float x=fract(c+w),lee=smoothstep(.66,.78,x)*(1.-smoothstep(.92,1.,x));s+=normalize(k)*(.2-.78*lee)*a*f;return (smoothstep(.2,.68,x)*(1.-smoothstep(.7,.95,x))-.35)*f*min(a*6.,1.);}
 vec3 sm(vec2 p,float s){return textureLod(uNoise,p/s,3.2).rgb;} // broad bends only
 // marks: r = pressed by tracks, g = dug, b = waste sand, a = fulgur taken
 vec4 mk(vec2 p){for(int i=0;i<2;i++){vec2 q=p-uFd[i].xy;q-=P*floor(q/P+.5);if(uFd[i].w>.5&&max(abs(q.x),abs(q.y))<510.)return texture2D(uMk,vec2((q.x/1024.+.5+float(i))*.5,q.y/1024.+.5));}return vec4(0.);}
-void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.xy;float D=length(vW-uCam);vec3 V=(uCam-vW)/D;
+void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.xy;float D=length(vW-uCam);if(t.z>.01)s+=texture2D(uHd,(p/4.+.5)/${HD}.).gb*t.z*${HDA}.*(1.-smoothstep(900.,2600.,D));vec3 V=(uCam-vW)/D;
  vec3 n0=normalize(vec3(-s.x,1.,-s.y));float sl=length(s),lh=t.w;
  fwP=fwidth(p);lodP=8.+log2(max(.5*(length(dFdx(p))+length(dFdy(p))),1e-4));vec3 q1=nz(p,2048.),q2=nz(p,256.),q3=nz(p,32.),q4=nz(p,4.);
  float rock=smoothstep(.02,.2,t.z)*smoothstep(.6,.85,sl+(q3.r-.5)*.25+(q2.g-.5)*.2);
@@ -57,11 +58,11 @@ void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.
   float slip=smoothstep(.42,.56,sl)*(1.-rock),open=(1.-dug)*(1.-.8*pan)*(1.-smoothstep(.34,.5,sl))*(1.-rock)*(1.-.85*smoothstep(10.,1.,lh));vec2 rs=vec2(0.);
   // four sizes of ripple, as on real dunes: 48 m, 12 m, 3 m and 0.35 m. Each size bends and dies out in its own places
   vec3 w1=nz(p,512.),w2=nz(p,128.),a0=sm(p,2048.),a1=sm(p,512.),a2=sm(p,128.);
-  float cr1=rip(p,vec2(314.,133.),(a1.r-.5)*1.2+(a0.g-.5)*3.5,.085*open*smoothstep(.36,.6,q1.b*.4+w1.g*.6),rs);
-  float cr2=rip(p,vec2(1230.,590.),(a2.r-.5)*1.1+(a1.g-.5)*3.,.08*open*smoothstep(.34,.6,w1.r),rs);
+  float cr1=rip(p,vec2(628.,266.),(a1.r-.5)*1.2+(a0.g-.5)*3.5,.085*open*smoothstep(.36,.6,q1.b*.4+w1.g*.6),rs);
+  float cr2=rip(p,vec2(2460.,1180.),(a2.r-.5)*1.1+(a1.g-.5)*3.,.08*open*smoothstep(.34,.6,w1.r),rs);
   float cr3=0.,cr4=0.;
-  if(D<1500.)cr3=rip(p,vec2(5130.,1880.),(sm(p,32.).r-.5)*1.5+(a2.g-.5)*4.,.13*open*smoothstep(.3,.58,w2.g),rs);
-  if(D<260.)cr4=rip(p,vec2(43100.,18250.),(sm(p,8.).r-.5)*2.+(sm(p,32.).g-.5)*5.,.2*open,rs);
+  if(D<1500.)cr3=rip(p,vec2(10260.,3760.),(sm(p,32.).r-.5)*1.5+(a2.g-.5)*4.,.13*open*smoothstep(.3,.58,w2.g),rs);
+  if(D<260.)cr4=rip(p,vec2(86200.,36500.),(sm(p,8.).r-.5)*2.+(sm(p,32.).g-.5)*5.,.2*open,rs);
   // avalanche tongues down the steep faces
   float tg=0.;
   if(slip>.01){float ac=dot(p,vec2(-WD.y,WD.x)),dn=dot(p,WD);tg=textureLod(uNoise,vec2(ac/40.,dn/330.),max(lodP-6.5,0.)).r+textureLod(uNoise,vec2(ac/11.,dn/140.),max(lodP-5.,0.)).g*.5-.75;
@@ -82,13 +83,26 @@ void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.
    gr=mix(gr,sand,smoothstep(.45,.62,texture2D(uNoise,vec2(dot(p,WD)/900.,dot(p,vec2(-WD.y,WD.x))/70.)).r)*.75);
    if(D<160.){float s1=textureLod(uNoise,p*.9,max(lodP-.15,0.)).a,s2=textureLod(uNoise,p*.21,max(lodP-2.25,0.)).a;gr*=1.+((s1-.5)*.7+(s2-.5)*.5)*(1.-smoothstep(30.,160.,D));}
    sand=mix(sand,gr,pan);}
+  // the capital: bedrock of the basin, paved roads, and sand blown over both
+  vec2 cq=p-uCity.xy;float cd=length(cq),lamp=0.;if(cd<5200.){
+   float br=smoothstep(3900.,2700.,cd+(q1.r-.5)*1500.+(q2.g-.5)*500.)*(1.-rock);
+   if(br>.01){float ck=abs(textureLod(uNoise,p/61.,max(lodP-5.9,0.)).b-.5),ck2=abs(textureLod(uNoise,p/19.,max(lodP-4.2,0.)).b-.5),be=texture2D(uNoise,vec2(dot(p,vec2(.8,.6))/900.,dot(p,vec2(-.6,.8))/150.)).r;
+    vec3 bk=mix(vec3(.235,.18,.135),vec3(.37,.295,.215),smoothstep(.35,.65,be));bk=mix(bk,vec3(.19,.155,.13),smoothstep(.56,.7,q2.b)*.6);
+    bk*=1.-.45*(1.-smoothstep(.0,.02,ck))*(1.-smoothstep(300.,1500.,D))-.3*(1.-smoothstep(.0,.02,ck2))*(1.-smoothstep(60.,400.,D));bk*=.8+.4*q3.g;
+    float dr=smoothstep(.44,.6,texture2D(uNoise,vec2(dot(p,WD)/700.,dot(p,vec2(-WD.y,WD.x))/110.)).r*.7+q2.r*.3);sand=mix(sand,mix(bk,sand,dr*.75),br);}
+   vec2 cu=cq/6144.+.5;if(all(greaterThan(cu,vec2(0.)))&&all(lessThan(cu,vec2(1.)))){vec4 cm=texture2D(uCm,cu);float ao=max(textureLod(uCm,cu,2.).a,textureLod(uCm,cu,3.5).a*.9);
+    float dr=smoothstep(.45,.62,texture2D(uNoise,vec2(dot(p,WD)/240.,dot(p,vec2(-WD.y,WD.x))/37.)).r*.65+q3.r*.35);
+    vec3 dirt=vec3(.255,.185,.127)*(.72+.35*q3.r+.25*q2.g);sand=mix(sand,mix(dirt,sand,dr*.3),cm.g*.9);
+    float rd=smoothstep(.35,.65,cm.r+(q4.r-.5)*.25);vec2 sl2=abs(fract(cq/vec2(9.,9.))-.5);float jt=smoothstep(.485,.497,max(sl2.x,sl2.y))*(1.-smoothstep(90.,420.,D));
+    vec3 pv=vec3(.185,.155,.13)*(.78+.3*q3.g+.16*q4.r)*(1.-.35*jt);pv*=1.-.16*smoothstep(.4,.6,texture2D(uNoise,p/vec2(310.,310.)).g);sand=mix(sand,mix(pv,sand,dr*.36),rd);
+    n=normalize(mix(n,n0,max(cm.g,rd)*.85));lamp=cm.b*uNight;sand*=1.-.55*ao*(1.-rd*.4);}}
   { // fulgur: brown glass grains, thickest where the wind has cut the sand away
    float o=gd.r*(1.-km.a)*(1.-rock);o*=smoothstep(.12,.7,o+(q2.b-.5)*.7+(q3.g-.5)*.5+(texture2D(uNoise,vec2(dot(p,WD)/210.,dot(p,vec2(-WD.y,WD.x))/28.)).r-.5)*.7);o=clamp(o*1.25,0.,1.);
    sand=mix(sand,mix(vec3(.34,.165,.085),vec3(.225,.115,.072),q3.b),o*.72);
    if(D<160.)sand+=vec3(.5,.22,.09)*step(.965,textureLod(uNoise,p*1.3,0.).a)*o*(1.-smoothstep(20.,160.,D))*lit;}
   sand=mix(sand,sand*vec3(.70,.68,.67),km.g*.75);sand=mix(sand,vec3(.55,.43,.32)*(.86+.28*q3.r),clamp(km.b,0.,1.)*.8);sand*=1.-km.r*.22;
   float cr=smoothstep(10.,1.,lh+(q2.r-.5)*8.)*(1.-rock);sand=mix(sand,vec3(.70,.65,.57)*(.82+.3*q3.b),cr);
-  if(rock>.01){float b;vec3 rc=rockA(vW,n0,b);rc=mix(rc,vec3(.075,.068,.07)*(.6+.8*q3.r),gd.b*.85);rc=mix(rc,sand,smoothstep(.62,.42,sl)*.8*smoothstep(.3,.6,q2.r*.5+q3.g*.5));n=normalize(mix(n,bump(n0,vW,b,2.4/(1.+D*.0006)),rock));sand=mix(sand,rc,rock);}
+  if(rock>.01){float b;vec3 rc=rockA(vW,n0,b);{float mt=max(smoothstep(330.,760.,vW.y),smoothstep(9500.,7500.,length(p-uCity.xy)));float lm=dot(rc,vec3(.35,.45,.2));vec3 dk=mix(vec3(.125,.10,.088),vec3(.36,.275,.21),smoothstep(.06,.36,lm*.75+q2.r*.12))*(.72+.5*q3.g);dk=mix(dk,vec3(.09,.08,.076),smoothstep(.55,.72,q1.g)*.45);dk*=.72+.62*smoothstep(.3,.7,texture2D(uNoise,vec2(dot(p,vec2(.7,.7))/170.,vW.y/1900.)).r);rc=mix(rc,dk,mt*.94);}rc=mix(rc,vec3(.075,.068,.07)*(.6+.8*q3.r),gd.b*.85);rc=mix(rc,sand,smoothstep(.62,.42,sl)*.8*smoothstep(.3,.6,q2.r*.5+q3.g*.5));n=normalize(mix(n,bump(n0,vW,b,2.4/(1.+D*.0006)),rock));sand=mix(sand,rc,rock);}
   float along=dot(p,WD),acr=dot(p,vec2(-WD.y,WD.x));float st=texture2D(uNoise,vec2((along-uTime*17.)/420.,acr/46.)).r*texture2D(uNoise,vec2((along-uTime*11.)/150.,acr/19.)).g;
   st=smoothstep(.23,.42,st)*(1.-rock)*(1.-smoothstep(60.,700.,D))*(1.-cr)*smoothstep(.02,.3,dot(n0,uSun))*lit;
   float nl=max(dot(n,uSun),0.),nv=max(dot(n,V),0.);nl=mix(nl,sqrt(nl)*max(dot(n0,uSun)*2.,0.)*.5,.18*(1.-rock));
@@ -97,6 +111,7 @@ void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.
   col=sand*E/3.14+uSunE*lit*gl*.012*(1.-rock)*nl;
   float spk=step(.985,texture2D(uNoise,p*1.7).a)*step(.9,fract(texture2D(uNoise,p*.61).a+dot(V,vec3(7.,11.,5.))));col+=uSunE*lit*spk*nl*.35*(1.-rock)*(1.-smoothstep(8.,55.,D));
   col=mix(col,vec3(.74,.50,.32)*(uSunE*lit*(.25+.5*max(uSun.y,0.))+amb(vec3(0.,1.,0.))*3.14)/3.14,st*(.12+.4*uGust));
+  col+=sand*vec3(1.,.66,.36)*lamp*.55;
   for(int i=0;i<2;i++){vec2 q=p-uGlow[i].xy;q-=P*floor(q/P+.5);float g=uGlow[i].w;if(g>0.)col+=sand*vec3(1.,.74,.48)*g*.55*exp(-dot(q,q)/3000.);}
  }
  gl_FragColor=vec4(fogIt(col,vW),1.);}`;
@@ -104,7 +119,7 @@ export const rings = [];
 export function buildTerrain() {
   const g0 = ringGeo(false),
     g1 = ringGeo(true);
-  for (let l = 0; l < 7; l++) {
+  for (let l = 0; l < 8; l++) {
     const m = new THREE.ShaderMaterial({
         vertexShader: terrV,
         fragmentShader: terrF,
@@ -126,8 +141,9 @@ export function buildTerrain() {
       d[k] = h((at(H, i + 1, j) - at(H, i - 1, j)) / (2 * CELL));
       d[k + 1] = h((at(H, i, j + 1) - at(H, i, j - 1)) / (2 * CELL));
       d[k + 2] = h(ROCK[j * N + i]);
-      d[k + 3] = h(clamp(H[j * N + i], -30, 1000));
+      d[k + 3] = h(clamp(H[j * N + i], -30, 4000));
     }
   U.uN.value = tex(d, N, THREE.RGBAFormat, HF, 1);
+  U.uHd.value = tex(Uint16Array.from(RD, h), HD, THREE.RGBAFormat, HF, 1);
   U.uG.value = tex(GD, TG, THREE.RGBAFormat, THREE.UnsignedByteType, 1);
 }

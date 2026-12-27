@@ -86,10 +86,12 @@ export function pose(dt) {
     ? 9
     : S.p.y -
       H[(Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))] -
-      shTex.image.data[
-        ((Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))) * 2 + 1
-      ] /
-        5;
+      600 *
+        (shTex.image.data[
+          ((Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))) * 2 + 1
+        ] /
+          255) **
+          2;
   sunL.intensity = sunL.base * ss(-3, 2, lit) * (1 - 0.9 * ST.near);
   sunL.position.copy(S.p).addScaledVector(U.uSun.value, 45);
   sunL.target.position.copy(S.p);
@@ -778,7 +780,7 @@ function panorama(hd) {
   g.fillStyle = '#06100d';
   g.fillRect(0, 0, W, 320);
   const im = mg.createImageData(40, 40),
-    D = 5200; // left: moving map from the real terrain, heading up
+    D = 9000; // left: moving map from the real terrain, heading up
   for (let j = 0; j < 40; j++)
     for (let i = 0; i < 40; i++) {
       const r = (((i - 19.5) / 20) * D) / 2,
@@ -787,7 +789,7 @@ function panorama(hd) {
           ? gAt(S.p.x + r * c + f * s, S.p.z + r * s - f * c)
           : at(H, ((S.p.x + r * c + f * s) / CELL) | 0, ((S.p.z + r * s - f * c) / CELL) | 0),
         k = (j * 40 + i) * 4,
-        q = clamp(h / 300),
+        q = clamp(h / 900),
         dg2 = h > S.p.y - 30;
       im.data.set(
         state.sea
@@ -835,7 +837,7 @@ function panorama(hd) {
     g.strokeStyle = '#ffcf8f';
     g.lineWidth = 4;
     g.beginPath();
-    g.arc(x, y, (600 / D) * 296, 0, 7);
+    g.arc(x, y, (1700 / D) * 296, 0, 7);
     g.stroke();
   }
   if (ST.i > 0.1) {
