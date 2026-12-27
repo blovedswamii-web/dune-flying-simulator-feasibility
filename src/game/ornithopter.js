@@ -1,4 +1,4 @@
-/* Flight physics of the Sirocco: a rigid body that only forces and torques move.
+/* Flight physics of the ornithopters, the Sirocco and the Khamsin: a rigid body that only forces and torques move.
    The wing forces are averages over a wingbeat. The same six wing commands drive the physics and the animation. */
 import * as THREE from 'three';
 import { topAt, wayOut } from './avoid.js';
@@ -27,11 +27,11 @@ import { bigH } from '../world/waves.js';
 import { onStrip } from '../world/runway.js';
 import { onPad, pad } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
-import { FEET, O, TU } from '../aircraft/sirocco/tuning.js';
+import { O, TU } from '../aircraft/sirocco/tuning.js';
 import { thump, whine } from '../core/sound.js';
+import { cabin } from '../world/lift/crew.js';
 
-const G = 9.81,
-  ARM = 5.4; // from the centre line to the middle of the lift of a wing, m
+const G = 9.81;
 const F = V3(),
   Tq = V3(), // torque in body axes
   up = V3(),
@@ -105,7 +105,8 @@ export const toggleWingLock = () => {
     return say('Wings unlocked: building up the beat');
   }
   if (S.landed) return say('Fly first, then glide');
-  if (S.ias < 36) return say('Too slow to glide. Reach 130 km/h first');
+  if (S.ias < TU.vGlide)
+    return say(`Too slow to glide. Reach ${Math.round(TU.vGlide * 0.36) * 10} km/h first`);
   S.glide = true;
   O.hover = false;
   say('Gliding: wings locked. Push F or Space to beat again');
@@ -139,7 +140,7 @@ function systems(dt, col) {
     whine(1.4);
   } else if (O.sys == 3 && col > 0.2) O.sys = 1;
   if (O.sys == 1) {
-    O.boot += dt / 7;
+    O.boot += dt / TU.boot[0];
     const pass = (t) => was < t && O.boot >= t;
     if (pass(0.17)) (say('Hydraulic pressure: wing locks open'), thump(1.2));
     if (pass(0.34)) (say('Wings unfold'), whine(0.6));
@@ -160,7 +161,7 @@ function systems(dt, col) {
     }
   }
   if (O.sys == 3) {
-    O.boot -= dt / 6;
+    O.boot -= dt / TU.boot[1];
     if (O.boot <= 0) {
       O.boot = 0;
       O.sys = 0;
@@ -176,7 +177,7 @@ export function stepOrni(dt, I, env, crash, kick) {
   if (S.mode == 1) O.hover = true; // older name for the landing mode
   S.mode = 0;
   const assist = $('assist').checked,
-    m = TU.mass,
+    m = TU.mass + TU.person * cabin.aboard,
     W = m * G,
     T = env.T,
     col = S.col || 0,
@@ -226,7 +227,7 @@ export function stepOrni(dt, I, env, crash, kick) {
     side = clamp(I.roll + mx, -1, 1),
     slide = abs(side) > 0.05;
   O.rel = push || slide || abs(my) > 0.05 ? 0 : O.rel + dt;
-  if (S.glide && (S.landed || V < 27 || col > 0.2 || (boost > 0.4 && S.gld > 0.6))) {
+  if (S.glide && (S.landed || V < TU.vGlide * 0.75 || col > 0.2 || (boost > 0.4 && S.gld > 0.6))) {
     S.glide = false;
     S.hs = S.hy = null;
     if (!S.landed) say('Wings unlocked: building up the beat');
@@ -276,7 +277,7 @@ export function stepOrni(dt, I, env, crash, kick) {
     } else {
       let need; // forward acceleration
       if (push) {
-        need = -I.pitch * (I.pitch < 0 ? lerp(4.2, 4.6, fast) : vf < -13 ? 0 : lerp(3.9, 4.8, fast));
+        need = -I.pitch * (I.pitch < 0 ? lerp(...TU.fwd, fast) : vf < -13 ? 0 : lerp(...TU.brake, fast));
         S.hs = null;
       } else {
         // momentum lasts for a moment, then the stabilisation works
@@ -297,7 +298,14 @@ export function stepOrni(dt, I, env, crash, kick) {
     // sideways: slide at low speed, a leaning turn at high speed
     const vh = hypot(S.v.x, S.v.z),
       av = !slide && !S.landed && vh > 25 ? wayOut(dt, S.v.x / vh, S.v.z / vh, vh, S.glide ? 0.02 : 0.2) : 0;
-    if (slide) bT = -side * lerp(0.34, S.glide ? 0.75 : 0.98, fast);
+    if (slide)
+      bT =
+        -side *
+        lerp(
+          TU.slide * clamp((1 - (Math.sign(side) * vr) / TU.vSide) * 3, -1, 1),
+          S.glide ? 0.75 : TU.turn,
+          fast,
+        );
     else if (av) bT = -av * 0.8;
     else {
       const hold = O.hover ? 0.5 * TU.hold : 0.24;
@@ -320,9 +328,9 @@ export function stepOrni(dt, I, env, crash, kick) {
     let vt;
     if (S.hy === null || S.hy === undefined || abs(S.hy - S.p.y) > 25)
       S.hy = S.p.y + clamp(S.v.y, -12, 9) * 0.9;
-    if (col > 0) vt = 11.5 * col * (1 + 0.45 * boost);
-    else if (col < 0) vt = max(11 * col, -(0.75 + 0.3 * agl));
-    else if (abs(gm) > 0.04 && vf > 8) vt = clamp(vf * Math.tan(clamp(gm, -1.15, 0.9)), -75, 24);
+    if (col > 0) vt = TU.climb * col * (1 + TU.climbB * boost);
+    else if (col < 0) vt = max(TU.sink * col, -(0.75 + TU.flare * agl));
+    else if (abs(gm) > 0.04 && vf > 8) vt = clamp(vf * Math.tan(clamp(gm, -1.15, 0.9)), -75, TU.vyMax);
     else vt = clamp((S.hy - S.p.y) * 0.55, -3.5, 3.5);
     if (O.away > 0) vt = max(vt, 4);
     if (esc > 0.3) {
@@ -331,7 +339,11 @@ export function stepOrni(dt, I, env, crash, kick) {
     }
     if (pull) vt = max(vt, 2);
     if (col || abs(gm) > 0.04 || esc > 0.3 || pull) S.hy = S.p.y + S.v.y * 0.7;
-    const az = clamp((vt - S.v.y) * 1.25, -7.5, S.v.y < -7 || esc > 0.3 ? 11 : S.landed || agl < 3 ? 2.6 : 5);
+    const az = clamp(
+      (vt - S.v.y) * TU.azK,
+      -7.5,
+      S.v.y < -7 || esc > 0.3 ? 11 : S.landed || agl < 3 ? 2.6 : TU.azUp,
+    );
     nT = (1 + az / G) / max(up.y, 0.45);
     if (S.landed && col <= 0) nT = 0;
     S.pow = clamp(O.n / TU.maxLift);
@@ -358,7 +370,7 @@ export function stepOrni(dt, I, env, crash, kick) {
       : TU.hz * clamp(0.62 + 0.38 * nT, 0.6, TU.hzMax / TU.hz);
   fT = max(fT, boost > 0.2 && !S.glide ? lerp(fT, TU.hzMax, 0.75) : 0);
   if (!run) fT = TU.hzIdle * spin * spin;
-  O.f += (fT - O.f) * (1 - exp(-dt * (fT > O.f ? 1.15 : 1.5)));
+  O.f += (fT - O.f) * (1 - exp(-dt * TU.spin[fT > O.f ? 0 : 1]));
   O.f = max(O.f, 0);
   const rel = O.f / TU.hz,
     aT =
@@ -433,12 +445,12 @@ export function stepOrni(dt, I, env, crash, kick) {
   const lvl = V3(cos(yaw), 0, -sin(yaw)).applyQuaternion(qi); // level axis: pitch without a turn
   Yw.set(0, 1, 0).applyQuaternion(qi);
   if (assist) {
-    const lp = lerp(1.25, 0.72, fast), // it answers more slowly at high speed
-      lr = lerp(1.9, 1.15, fast),
-      pr = clamp((pT - pit) * 2.5, -lp, lp);
+    const lp = lerp(...TU.pitchR, fast), // it answers more slowly at high speed
+      lr = lerp(...TU.rollR, fast),
+      pr = clamp((pT - pit) * TU.att[0], -lp, lp);
     wt.copy(lvl).multiplyScalar(pr);
-    wt.z += clamp((bT - bank) * 2.6, -lr, lr);
-    let yr = -I.yaw * lerp(1.35, 0.34, fast);
+    wt.z += clamp((bT - bank) * TU.att[1], -lr, lr);
+    let yr = -I.yaw * lerp(...TU.yawR, fast);
     if (cos(bank) > 0.1) yr += ((G * Math.tan(clamp(bank, -1.15, 1.15))) / max(V, 18)) * ss(12, 32, V);
     yr -= clamp(be, -0.5, 0.5) * 1.3 * fast;
     wt.addScaledVector(Yw, yr);
@@ -459,7 +471,7 @@ export function stepOrni(dt, I, env, crash, kick) {
     wt.z += j * 1.2 * (sin(T * 1.45 + 2) + 0.6 * sin(T * 3.7));
     wt.y += j * 0.6 * sin(T * 0.83);
   }
-  const kw = TU.stab * lerp(5.2, 3.6, fast) * (assist ? 1 : 0.55),
+  const kw = TU.stab * lerp(...TU.rotor, fast) * (assist ? 1 : 0.55),
     Tx = TU.ix * (wt.x - S.w.x) * kw,
     Ty = TU.iy * (wt.y - S.w.y) * kw,
     Tz = TU.iz * (wt.z - S.w.z) * kw,
@@ -469,9 +481,9 @@ export function stepOrni(dt, I, env, crash, kick) {
     kr = 1 - exp(-dt * 16),
     au = max(auth, 0.02 * W),
     lim = S.landed ? 0.12 : 1;
-  s[0] = lerp(s[0], clamp(Tz / (au * ARM), -0.42, 0.42) * lim, kr); // left and right lift
-  s[1] = lerp(s[1], clamp(Tx / (au * 2.3), -0.55, 0.55) * lim, kr); // front and rear lift, and wings forward or back
-  s[2] = lerp(s[2], clamp(Ty / (au * ARM), -0.34, 0.34) * lim, kr); // stroke tilted forward on one side
+  s[0] = lerp(s[0], clamp(Tz / (au * TU.arm), -0.42, 0.42) * lim, kr); // left and right lift
+  s[1] = lerp(s[1], clamp(Tx / (au * TU.lever), -0.55, 0.55) * lim, kr); // front and rear lift, and wings forward or back
+  s[2] = lerp(s[2], clamp(Ty / (au * TU.arm), -0.34, 0.34) * lim, kr); // stroke tilted forward on one side
   let ac = 0;
   for (const w of O.w) {
     const e = w.s * s[0] + (1 - w.k) * s[1] * 0.42;
@@ -484,11 +496,12 @@ export function stepOrni(dt, I, env, crash, kick) {
   }
   O.act = lerp(O.act, min(1, (ac / max(dt, 1e-3)) * 0.12 + abs(S.fold - (S.foldL ?? S.fold)) * 200), 0.05);
   S.foldL = S.fold;
-  Tq.set(s[1] * auth * 2.3, s[2] * auth * ARM, s[0] * auth * ARM);
+  Tq.set(s[1] * auth * TU.lever, s[2] * auth * TU.arm, s[0] * auth * TU.arm);
   // the air damps the rotation, and the tail turns the nose into the wind
-  Tq.x -= S.w.x * (2.2e4 + q * 9) + q * 6 * clamp(al, -0.6, 0.6) * (S.glide ? 1 : 0.2);
-  Tq.y -= S.w.y * (2.6e4 + q * 12) + q * 26 * clamp(be, -0.6, 0.6);
-  Tq.z -= S.w.z * (3.4e4 + q * 10);
+  Tq.x -=
+    S.w.x * (TU.damp[0] + q * TU.dampQ[0]) + q * TU.tail[0] * clamp(al, -0.6, 0.6) * (S.glide ? 1 : 0.2);
+  Tq.y -= S.w.y * (TU.damp[1] + q * TU.dampQ[1]) + q * TU.tail[1] * clamp(be, -0.6, 0.6);
+  Tq.z -= S.w.z * (TU.damp[2] + q * TU.dampQ[2]);
   if (!S.landed) {
     const t = env.tb * TU.turb * 2600 * (1 + V / 60);
     Tq.x += t * sin(T * 3.1 + S.p.x * 0.02);
@@ -497,13 +510,13 @@ export function stepOrni(dt, I, env, crash, kick) {
 
   /* ---- legs: four springs with dampers ---- */
   const gear = S.gear,
-    reach = lerp(1.18, Q.foot + 0.2, gear),
+    reach = lerp(TU.reach, Q.foot + 0.2, gear),
     kS = W / 4 / 0.2,
     cS = 2 * 0.62 * Math.sqrt((kS * m) / 4);
   let touch = 0,
     legF = 0;
   for (let i = 0; i < 4; i++) {
-    const [fx, fz] = FEET[i],
+    const [fx, fz] = TU.feet[i],
       kx = gear > 0.5 ? 1 : 0.5;
     r.set(fx * kx, -reach, fz * kx).applyQuaternion(S.q);
     const h = pad(S.p.x + r.x, S.p.z + r.z),
@@ -626,7 +639,7 @@ export function stepOrni(dt, I, env, crash, kick) {
       S.hs = null;
     }
     // hull against the ground
-    if (gy > S.p.y - 1.05) return crash('You hit the ground');
+    if (gy > S.p.y - TU.belly) return crash('You hit the ground');
   }
   if (state.sea && S.landed && !onStrip(S.p.x, S.p.z) && bigH(S.p.x, S.p.z) > 3)
     return crash('The great wave took you');

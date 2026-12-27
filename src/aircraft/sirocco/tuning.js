@@ -1,5 +1,5 @@
-/* The Sirocco's settings (SI units), and the live values that its physics, wings, sound and cockpit share */
-export const TU = {
+/* The Sirocco's settings (SI units), the settings of the ornithopter that flies now, and the live values that its physics, wings, sound and cockpit share */
+export const SIROCCO = {
   mass: 8600,
   ix: 68000, // inertia: pitch, yaw, roll
   iy: 105000,
@@ -19,7 +19,44 @@ export const TU = {
   stab: 1,
   turb: 1,
   hold: 1, // strength of the hover assistance
+  // handling: the values are for slow and for fast flight
+  arm: 5.4, // from the centre line to the middle of the lift of a wing, m
+  lever: 2.3, // from the centre to the front and rear lift, m
+  fwd: [4.2, 4.6], // acceleration that the pilot can ask for, m/s2
+  brake: [3.9, 4.8],
+  slide: 0.34, // bank for a slide, radians
+  turn: 0.98, // bank for a turn
+  vSide: 1e9, // fastest slide, m/s
+  climb: 11.5, // m/s
+  climbB: 0.45, // extra climb in high power
+  sink: 11,
+  flare: 0.3, // slower descent near the ground
+  vyMax: 24,
+  azK: 1.25, // how fast it corrects its climb
+  azUp: 5,
+  att: [2.5, 2.6], // how fast it corrects its attitude: pitch, roll
+  pitchR: [1.25, 0.72], // rad/s
+  rollR: [1.9, 1.15],
+  yawR: [1.35, 0.34],
+  rotor: [5.2, 3.6], // rotational acceleration for an error in the rate
+  damp: [2.2e4, 2.6e4, 3.4e4], // of the still air
+  dampQ: [9, 12, 10], // of the airstream
+  tail: [6, 26],
+  spin: [1.15, 1.5], // how fast the wing system speeds up and slows down
+  boot: [7, 6], // seconds to start and to shut down
+  gearT: 1.6, // seconds
+  vGlide: 36, // slowest speed to lock the wings, m/s
+  belly: 1.05, // from the centre to the lowest point of the hull, m
+  reach: 1.18, // of the legs when they are up
+  person: 0, // mass of each passenger, kg
+  feet: [
+    [-1.65, -3.0],
+    [1.65, -3.0],
+    [-2.05, 1.9],
+    [2.05, 1.9],
+  ],
 };
+export const TU = { ...SIROCCO };
 /* Name, smallest, largest: the sliders of the tuning panel */
 export const SLIDERS = [
   ['mass', 'Mass, kg', 5000, 14000],
@@ -57,10 +94,4 @@ export const O = {
   act: 0, // how hard the actuators work: sound
   w: [0, 1, 2, 3, 4, 5].map((i) => ({ s: i < 3 ? -1 : 1, k: i % 3, A: 1, sw: 0, al: 0, j: 0 })),
 };
-/* Feet: x, z, and which way the knee points */
-export const FEET = [
-  [-1.65, -3.0],
-  [1.65, -3.0],
-  [-2.05, 1.9],
-  [2.05, 1.9],
-];
+export const FEET = SIROCCO.feet; // x, z

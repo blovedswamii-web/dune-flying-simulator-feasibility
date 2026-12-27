@@ -1,21 +1,31 @@
-/* Tuning panel (key U): change the Sirocco's settings in flight, and see the forces */
+/* Tuning panel (key U): change the ornithopter's settings in flight, and see the forces */
 import { $ } from '../core/util.js';
 import { S, state } from '../core/state.js';
+import { Q } from '../aircraft/data.js';
 import { O, SLIDERS, TU } from '../aircraft/sirocco/tuning.js';
 
-const base = { ...TU };
 let box = null,
-  out = null;
+  out = null,
+  own = null;
 export function toggleTuning() {
+  if (box && own !== Q) {
+    // another ornithopter: other limits
+    box.remove();
+    box = null;
+  }
   if (!box) {
+    own = Q;
+    const r = Q.tune.mass / 8600;
     box = document.createElement('div');
     box.id = 'tune';
     box.innerHTML =
-      '<b>Sirocco tuning</b>' +
-      SLIDERS.map(
-        ([k, n, a, b]) =>
-          `<label>${n}<output id="tv_${k}"></output><input type="range" id="ts_${k}" min="${a}" max="${b}" step="${(b - a) / 200}"></label>`,
-      ).join('') +
+      `<b>${Q.name} tuning</b>` +
+      SLIDERS.map(([k, n, a, b]) => (k == 'mass' || k == 'cda' ? [k, n, a * r, b * r * 1.2] : [k, n, a, b]))
+        .map(
+          ([k, n, a, b]) =>
+            `<label>${n}<output id="tv_${k}"></output><input type="range" id="ts_${k}" min="${a}" max="${b}" step="${(b - a) / 200}"></label>`,
+        )
+        .join('') +
       '<pre></pre><button>Reset</button>';
     document.body.append(box);
     out = box.querySelector('pre');
@@ -32,7 +42,7 @@ export function toggleTuning() {
       $('ts_' + k).onchange = (e) => e.target.blur(); // the keys belong to the aircraft again
     });
     box.querySelector('button').onclick = (e) => {
-      Object.assign(TU, base);
+      Object.assign(TU, Q.tune);
       show();
       e.target.blur();
     };
@@ -43,6 +53,7 @@ export function toggleTuning() {
 }
 export function tuningTick() {
   if (!box || box.hidden) return;
+  if (own !== Q) return (box.hidden = true);
   box.style.display = state.playing ? '' : 'none';
   const p = (v) => v.toFixed(2).padStart(6);
   out.textContent =

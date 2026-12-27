@@ -28,7 +28,7 @@ export const LIMIT = { off: 2, slip: 0.5, yaw: 0.052, storm: 0.55 };
 export const HOLD = 0.25; // share of the weight that is enough to keep a sinking dredge up
 export const TRIES = 3; // for each clamp
 export const CREW = 8;
-export const CAP = { sirocco: 8 }; // seats
+export const CAP = { sirocco: 8, khamsin: 12 }; // seats
 export const STATES = {
   idle: 'Waiting',
   dispatched: 'Called',
@@ -54,6 +54,7 @@ export const LC = {
   fault: 'chance', // chance, none, jam, socket, align
   clamp: 0, // which one, for a fault that is set by hand
   auto: true, // a dredge calls for help itself
+  rescue: true, // the patrol lands for a crew that nobody else takes
   gust: 1,
   speed: 1,
   dust: 1,

@@ -9,6 +9,7 @@ import { NAMES, callLift } from '../world/dredge/sim.js';
 import { encounter, herd } from '../world/harrow/manager.js';
 import { CAP, CORNER, LC, OVER, STATES } from '../world/lift/config.js';
 import { drovers, reseed, reset, yards } from '../world/lift/fleet.js';
+import { patrolPlaces, resetPatrol } from '../world/lift/patrol.js';
 import { cabin, evacuate, markZone, resetCrew, seats, sleds, zone } from '../world/lift/crew.js';
 import { buildLarks, larks } from '../world/lift/larks.js';
 import { needed, threat } from '../world/lift/threat.js';
@@ -95,6 +96,7 @@ export function scenario(k) {
   for (const e of dredges)
     Object.assign(e, { trip: '', yard: 0, left: 0, alert: null, cover: 0, shed: 0, noted: 0 });
   buildLarks();
+  resetPatrol();
   const place = (R, a) =>
     Object.assign(F, {
       x: mod(d.x + sin(a) * R),
@@ -156,7 +158,10 @@ export function actions() {
       ]);
   if (o && S.landed && D2(o, S.p) < 130) {
     if (!cap)
-      L.push(['No seats in the ' + Q.name, () => say('Change to the Sirocco with C before you land')]);
+      L.push([
+        'No seats in the ' + Q.name,
+        () => say('Change to the Khamsin or the Sirocco with C before you land'),
+      ]);
     else if (!cabin.goal) L.push(['Open boarding step', () => (cabin.goal = 1)]);
     else if (o.st == 'wait' && !cabin.go && seats() > 0)
       L.push(['Take the crew aboard', () => (cabin.go = true)]);
@@ -294,6 +299,7 @@ export function liftPlaces() {
   const L = [];
   for (const F of drovers)
     if (F.job && D2(F, S.p) < 12000) L.push({ x: F.x, y: F.y + 48, z: F.z, n: 'Drover', m: 350 });
+  for (const e of patrolPlaces()) if (D2(e, S.p) < e.far) L.push(e);
   for (const o of sleds)
     if (/drive|wait|board/.test(o.st))
       L.push({ x: o.x, y: o.y + 9, z: o.z, n: `Crew, ${o.seats + o.men.length}`, m: 60, w: 1 });

@@ -3,6 +3,9 @@ import { $, abs, clamp, max, min, sin, ss } from './util.js';
 import { S, ST, state } from './state.js';
 import { U, cam } from './renderer.js';
 import { makeWings } from './sound-wings.js';
+import { makeHeavy } from './sound-heavy.js';
+import { O } from '../aircraft/sirocco/tuning.js';
+import { near } from '../world/lift/patrol.js';
 import { stormEdge } from '../world/landing.js';
 import { bigU } from '../world/waves.js';
 import { ARMS, Q, kind } from '../aircraft/data.js';
@@ -120,6 +123,8 @@ export function sound() {
       out,
       noise: n,
       wings: makeWings(AC, n, out),
+      heavy: makeHeavy(AC, n, out),
+      other: makeHeavy(AC, n, out),
       roar: nz('lowpass', 420, 0.6),
       hiss: nz('highpass', 2600, 0.4),
       wind: nz('bandpass', 500, 0.5),
@@ -155,7 +160,19 @@ export function mix() {
       (state.view == 1 ? 0.6 : 1),
   );
   const j = Q.jet ? 1 : 0;
-  au.wings(j ? 0 : on, cam.position.distanceTo(S.p));
+  const D = cam.position.distanceTo(S.p),
+    inside = state.view == 1 && state.playing ? 1 : 0;
+  au.wings(j || Q.heavy ? 0 : on, D);
+  au.heavy(Q.heavy ? on : 0, D, O, S, inside);
+  if (near.e)
+    au.other(
+      near.D < 2600 && !state.sea ? on * (inside ? 0.4 : 0.8) : 0,
+      near.D,
+      near.e.o,
+      near.e.s,
+      0,
+      near.side,
+    );
   s(au.beat.g.gain, j * (S.ab * 1.3 + S.eff * 0.35));
   s(au.jet.g.gain, j * (0.12 + S.eff * 0.55 + S.ab * 0.6));
   s(au.jet.b.frequency, 260 + S.eff * 700);

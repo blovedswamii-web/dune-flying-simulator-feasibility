@@ -13,6 +13,8 @@ import { out } from './body.js';
 import { DRUM, LC, WINCH } from './config.js';
 import { cabin, sleds } from './crew.js';
 import { drovers } from './fleet.js';
+import { patrol } from './patrol.js';
+import { FOOT } from '../../aircraft/khamsin/config.js';
 import { larks } from './larks.js';
 import * as G from './model.js';
 
@@ -37,7 +39,7 @@ export function buildLift() {
   P.sled = many(G.sledGeo(), dredges.length);
   P.man = many(G.manGeo(), MEN);
   P.limb = many(G.limbGeo(), MEN * 4);
-  P.step = many(G.stepGeo(), 1);
+  P.step = many(G.stepGeo(), 3);
   for (const k in P) for (let i = 0; i < P[k].count; i++) P[k].setMatrixAt(i, HIDE);
   for (const F of drovers) {
     F.solids = [];
@@ -65,7 +67,7 @@ const HIDE = new THREE.Matrix4().makeScale(0, 0, 0),
   c0 = V3(),
   Zed = V3(0, 0, 1);
 const pose = (o, x, y, z, rx, ry, rz) => o.compose(a0.set(x, y, z), q0.setFromEuler(e0.set(rx, ry, rz)), s1);
-const sand = (x, y, z, vx, vy, vz, l, size) => {
+export const sand = (x, y, z, vx, vy, vz, l, size) => {
   const n = state.sandNext++ % CN;
   cP.set([x, y, z], n * 3);
   cV[n] = [vx, vy, vz, l, l, size];
@@ -329,10 +331,19 @@ function sled(dt) {
   // the step of the player's aircraft
   if (cabin.open > 0.01 && Q.heli) {
     m.compose(S.p, S.q, s1);
-    pose(m1, -1.6, -Q.foot + 1.5, 0.6, 0, 0, lerp(-1.45, 0.42, ss(0, 1, cabin.open)));
+    pose(m1, Q.step[0], -Q.foot + 1.5, Q.step[1], 0, 0, lerp(-1.45, 0.42, ss(0, 1, cabin.open)));
     P.step.setMatrixAt(0, m1.premultiply(m));
     P.step.setInfo(0, 0, 1, 0, 0);
   } else P.step.setMatrixAt(0, HIDE);
+  for (const i of [0, 1]) {
+    const e = patrol[i];
+    if (e?.open > 0.01) {
+      pose(m, X(e.x), e.y, Z(e.z), e.pi, e.yaw, e.ro);
+      pose(m1, -2.75, -FOOT + 1.5, 0.3, 0, 0, lerp(-1.45, 0.42, ss(0, 1, e.open)));
+      P.step.setMatrixAt(i + 1, m1.premultiply(m));
+      P.step.setInfo(i + 1, 0, 1, 0, 0);
+    } else P.step.setMatrixAt(i + 1, HIDE);
+  }
 }
 export const liftInfo = () => {
   let t = 0;

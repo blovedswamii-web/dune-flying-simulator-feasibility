@@ -8,7 +8,8 @@ import { dredges } from '../dredge.js';
 import { herd } from '../harrow/manager.js';
 import { clearAt } from '../harrow/habitat.js';
 import { tremor } from '../harrow/tremor.js';
-import { kind } from '../../aircraft/data.js';
+import { Q, kind } from '../../aircraft/data.js';
+import { patrol } from './patrol.js';
 import { CAP, CREW } from './config.js';
 import { compass, needed, threat } from './threat.js';
 import { yards } from './fleet.js';
@@ -109,13 +110,27 @@ function shelter(o) {
 export const door = (o = {}) => {
   // foot of the boarding step, on the left side of the aircraft
   const yaw = Math.atan2(-2 * (S.q.x * S.q.z + S.q.w * S.q.y), -(1 - 2 * (S.q.x ** 2 + S.q.y ** 2))) + PI;
-  o.x = S.p.x - cos(yaw) * 5.2;
-  o.z = S.p.z + sin(yaw) * 5.2;
+  o.x = S.p.x - cos(yaw) * (3.6 - Q.step[0]);
+  o.z = S.p.z + sin(yaw) * (3.6 - Q.step[0]);
   o.yaw = yaw;
   return o;
 };
-const dr = {};
 export const seats = () => (CAP[kind] || 0) - cabin.aboard;
+/* An aircraft that people can board: the player's, or one of the patrol */
+const you = {
+    get landed() {
+      return S.landed;
+    },
+    get open() {
+      return cabin.open;
+    },
+    p: S.p,
+    r: 4.6,
+    seats: () => seats(),
+    take: () => cabin.aboard++,
+    door: (o) => door(o),
+  },
+  dr = {};
 export function stepCrew(dt) {
   cabin.open = clamp(cabin.open + clamp(cabin.goal - cabin.open, -dt / 1.6, dt / 1.6));
   if (cabin.goal && (!S.landed || S.v.length() > 3)) {
@@ -149,6 +164,11 @@ export function stepCrew(dt) {
       const here = S.landed && !state.sea && D2(o, S.p) < 130;
       if (here && cabin.go && cabin.open > 0.95 && seats() > 0) {
         o.st = 'board';
+        o.by = you;
+        o.t = 0;
+      } else if (patrol.some((e) => e.st == 'load' && e.sled == o && e.open > 0.95 && e.host.seats() > 0)) {
+        o.st = 'board';
+        o.by = patrol.find((e) => e.sled == o).host;
         o.t = 0;
       } else if ((near < 330 && !here) || o.t > 300) flee(o, near);
     } else if (o.st == 'board') {
@@ -206,11 +226,12 @@ function flee(o, near) {
 }
 /* One after the other: out of the sled, across the sand, up the step */
 function board(o, dt, near) {
-  door(dr);
-  const stop = !S.landed || cabin.open < 0.9;
+  const A = o.by,
+    stop = !A.landed || A.open < 0.9;
+  A.door(dr);
   o.next = (o.next ?? 0) - dt;
   const out = o.men.length;
-  if (!stop && o.next < 0 && o.seats > 0 && out < seats()) {
+  if (!stop && o.next < 0 && o.seats > 0 && out < A.seats()) {
     o.next = 1.3;
     o.seats--;
     const c = cos(o.yaw),
@@ -225,14 +246,14 @@ function board(o, dt, near) {
     const D = hypot(dx, dz);
     if (D < 0.9) {
       o.men.splice(i, 1);
-      stop ? o.seats++ : cabin.aboard++;
+      stop ? o.seats++ : A.take();
       continue;
     }
     dx /= D;
     dz /= D;
     // around the body of the aircraft and of the sled
     for (const [b, r] of [
-      [S.p, 4.6],
+      [A.p, A.r],
       [o, 3.4],
     ]) {
       const ex = wrap(m.x - b.x),
@@ -262,14 +283,14 @@ function board(o, dt, near) {
     m.yaw = Math.atan2(-dx, -dz);
     m.p += dt * m.v * 2.7;
   }
-  if (!o.men.length && (stop || !o.seats || seats() <= 0)) {
-    cabin.go = false;
+  if (!o.men.length && (stop || !o.seats || A.seats() <= 0)) {
+    if (A == you) cabin.go = false;
     if (!o.seats) {
       o.st = 'empty';
-      radio(o.d, 'All aboard. Close the step and fly to a pad or to the yard', 1);
+      if (A == you) radio(o.d, 'All aboard. Close the step and fly to a pad or to the yard', 1);
     } else {
       o.st = 'wait';
-      if (seats() <= 0) radio(o.d, `The cabin is full. ${o.seats} people wait`);
+      if (A.seats() <= 0) radio(o.d, `The cabin is full. ${o.seats} people wait`);
     }
     o.t = 0;
   }

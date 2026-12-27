@@ -5,14 +5,19 @@ import { S } from '../core/state.js';
 import { cam } from '../core/renderer.js';
 import { add, body3, loft, mDark, mSteel, mat, tube } from './parts.js';
 import { body2, glass2 } from './sirocco.js';
-import { TU } from './sirocco/tuning.js';
+import { SIROCCO, TU } from './sirocco/tuning.js';
+import { body5, glass5 } from './khamsin.js';
+import { EYE, FOOT, KHAMSIN } from './khamsin/config.js';
 import { glass3, legs3 } from './f35.js';
 import { body4, glass4, legs4 } from './f22.js';
 
 export const KIND = {
   sirocco: {
     name: 'Sirocco',
-    mass: TU.mass,
+    mass: SIROCCO.mass,
+    tune: SIROCCO,
+    size: 1,
+    step: [-1.6, 0.6],
     body: body2,
     glass: glass2,
     heli: true, // its own flight physics: game/ornithopter.js
@@ -20,6 +25,21 @@ export const KIND = {
     v0: 52,
     vs: 1,
     cam: [0, 0.56, -3.3],
+  },
+  khamsin: {
+    name: 'Khamsin',
+    mass: KHAMSIN.mass,
+    tune: KHAMSIN,
+    size: 1.42, // of the camera distance and the dust
+    step: [-2.75, 0.3], // hinge of the boarding step
+    body: body5,
+    glass: glass5,
+    heli: true,
+    heavy: true,
+    foot: FOOT,
+    v0: 55,
+    vs: 1,
+    cam: EYE,
   },
   f35: {
     name: 'F-35B',
@@ -131,6 +151,7 @@ export let kind = 'sirocco',
   Q = KIND.sirocco;
 export function setKind(k) {
   if (!KIND[k]) k = 'sirocco';
+  if (KIND[k].tune && KIND[k] !== Q) Object.assign(TU, KIND[k].tune);
   kind = k;
   Q = KIND[k];
   for (const q of Object.values(KIND)) q.body.visible = q === Q;
@@ -177,7 +198,7 @@ add(cock, new THREE.BoxGeometry(1.5, 0.05, 2.4), mPad, 0, 0.845, -2.5);
 tube(cock, V3(0, 0.9, -3), V3(0, 1.04, -3.08), 0.016, mSteel);
 add(cock, new THREE.BoxGeometry(0.2, 0.03, 0.03), mDark, 0, 1.04, -3.08);
 cam.layers.enable(1);
-export const maskCam = new THREE.OrthographicCamera(-17, 17, 17, -17, 1, 200),
+export const maskCam = new THREE.OrthographicCamera(-20, 20, 20, -20, 1, 200),
   maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 export const ARMS = {
   f22: {
@@ -202,6 +223,21 @@ export const ARMS = {
     bay: [
       [-0.65, -1.1, 0.7],
       [0.65, -1.1, 0.7],
+    ],
+  },
+  khamsin: {
+    gun: 600,
+    mis: 2,
+    rps: 9,
+    mv: 860,
+    kick: 0.7,
+    muz: [
+      [-0.12, -1.49, -8.8],
+      [0.12, -1.49, -8.8],
+    ],
+    bay: [
+      [-1.1, -2.2, 0.6],
+      [1.1, -2.2, 0.6],
     ],
   },
   sirocco: {

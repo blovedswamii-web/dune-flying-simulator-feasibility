@@ -19,6 +19,7 @@ import './world/sky.js';
 import './aircraft/parts.js';
 import './aircraft/sirocco.js';
 import './effects/plume.js';
+import './aircraft/khamsin.js';
 import './aircraft/f35.js';
 import './aircraft/f22.js';
 import './aircraft/data.js';
@@ -72,6 +73,8 @@ import { buildTerrain, rings } from './world/ground.js';
 import { craft } from './aircraft/parts.js';
 import { blades, wingState } from './aircraft/sirocco/wings.js';
 import { O, TU } from './aircraft/sirocco/tuning.js';
+import { wings5 } from './aircraft/khamsin.js';
+import { DIM, KHAMSIN, WING } from './aircraft/khamsin/config.js';
 import { jet, noz } from './aircraft/f35.js';
 import { KIND, Q, kind, setKind } from './aircraft/data.js';
 import { flareTick, popFlares } from './effects/flares.js';
@@ -98,6 +101,7 @@ import {
 } from './world/lift/fleet.js';
 import { buildLift, drawLift, liftInfo, misfit, nearF, nearFD } from './world/lift/draw.js';
 import { buildLarks, larks, stepLarks } from './world/lift/larks.js';
+import { buildPatrol, drawPatrol, patrol, root as patrolRoot, stepPatrol } from './world/lift/patrol.js';
 import { cabin, door, evacuate, markZone, sleds, stepCrew, watchCrews, zone } from './world/lift/crew.js';
 import { LC } from './world/lift/config.js';
 import { needed, threat } from './world/lift/threat.js';
@@ -192,12 +196,14 @@ function advance(dt) {
       manage(dt);
       stepFleet(dt);
       stepLarks(dt);
+      stepPatrol(dt);
       watchCrews();
       stepCrew(dt);
       radioTick(dt);
     }
     dredgeTick(dt);
     drawLift(state.playing ? dt : 0);
+    drawPatrol(state.playing ? dt : 0);
     high.F = nearF;
     high.D = nearFD;
     herdTick(dt);
@@ -258,6 +264,7 @@ async function boot(d) {
   buildFleet();
   buildLarks();
   buildLift();
+  buildPatrol();
   worlds.desert = scene.children.slice(had);
   worlds.sea = [...buildCarrier(), ...buildSea()];
   worlds.sea.forEach((o) => (o.visible = false));
@@ -384,6 +391,11 @@ async function boot(d) {
     craft,
     blades,
     wingState,
+    patrol,
+    patrolRoot,
+    drawPatrol,
+    info: () => ({ ...R.info.memory, heap: Math.round((performance.memory?.usedJSHeapSize || 0) / 1e6) }),
+    khamsin: { wings: wings5, DIM, WING, KHAMSIN },
     callBandit,
     toggleGlide: toggleWingLock,
     toggleHover,

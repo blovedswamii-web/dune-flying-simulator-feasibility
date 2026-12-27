@@ -10,6 +10,8 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 
 ![A fulgur dredge at work](docs/dredge.jpg)
 
+![The Khamsin in the hover, low over the sand](docs/khamsin.jpg)
+
 ![A Drover lowers four clamps onto a dredge](docs/drover.jpg)
 
 | A harrow breaks out beside a dredge | Its ridge moves through the sand |
@@ -61,13 +63,13 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Desert:** crescent, long, cross and star dunes, gravel plains, dry channels, mesas, arches and basalt.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
 - **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
-- **Aircraft:** the Sirocco, a heavy assault ornithopter with a hornet-like armoured body, six independent beating wings and four jointed legs; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
+- **Aircraft:** the Sirocco, a heavy assault ornithopter with a hornet-like armoured body, six independent beating wings and four jointed legs; the Khamsin, a much heavier ornithopter with a cabin for 12 passengers; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 
 ## Controls
 
-**Sirocco**
+**Sirocco and Khamsin**
 
 | Key | Action |
 |---|---|
@@ -111,11 +113,22 @@ A gamepad or a joystick also works in principle, but neither is tested.
 
 **To land the F-22A:** it cannot hover. Fly toward the end of the runway, push G, and follow the squares. The throttle and the final flare are automatic. Hold ↑ for a take-off run.
 
-**To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other two aircraft hover first and then descend. Leave before the great wave arrives.
+**To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other three aircraft hover first and then descend. Leave before the great wave arrives.
 
 **How the Sirocco flies:** a rigid body with mass and inertia, moved only by forces and torques. Six wings carry it. To roll, one side beats harder. To turn, the stroke tilts forward on one side. To pitch, the front and rear wings share the load differently. The animation reads the same six commands. The wing forces are averages over a beat. It leans to move, so it needs time and room to stop: about 13 s from 250 km/h.
 
-- **Start:** hold Space on the ground. Power, hydraulics, wings, then the beat: 7 s.
+**How the Khamsin differs:** it uses the same physics with its own mass, inertia, wings and limits. It weighs 15.5 t with fuel and weapons, and 17 t with 12 passengers. It answers slowly and needs room.
+
+| Measured | Khamsin | Sirocco |
+|---|---|---|
+| Fastest, high power | 322 km/h | 516 km/h |
+| Fastest, normal power | 220 km/h | 336 km/h |
+| Time to 200 km/h | 17 s | 5 s |
+| Climb / descent | 14 / 17 m/s | 12 / 11 m/s |
+| Fastest slide in the hover | 56 km/h | 144 km/h |
+| Wingspan | 36 m | |
+
+- **Start:** hold Space on the ground. Power, hydraulics, wings, then the beat: 7 s, or about 10 s in the Khamsin.
 - **Land:** push H, descend with Ctrl. The gear comes down by itself. Hold Ctrl on the ground to shut down. The wings fold.
 - **Dive:** push the nose down with the mouse. The wings sweep back. It needs height to recover.
 - **Flight assist off:** simulation mode. The same physics, but you hold the power yourself, and the aircraft levels itself only weakly.
@@ -160,7 +173,9 @@ The tests set only the start and, in C, the fault. The simulation decides the re
 
 In normal play, a lark reports a harrow with its distance, direction and arrival time. The dredge stops its drums, raises its intake and opens its sockets. The Drover compares the time it needs with the time that is left. It breaks off if the time, the wind or the ground is not safe. A clamp that fails gets up to three attempts.
 
-**To rescue a crew:** land the Sirocco near the sled, open the boarding step (1), take the crew aboard, close the step, and fly to a pad or to the yard. The jets have no seats. If nobody comes, the sled drives to hard rock.
+**To rescue a crew:** land the Sirocco (8 seats) or the Khamsin (12 seats) near the sled, open the boarding step (1), take the crew aboard, close the step, and fly to a pad or to the yard. The jets have no seats. If nobody comes, the sled drives to hard rock.
+
+**Patrol:** two Khamsins guard the dredges on their own. They fly rounds, follow moving sand, report a harrow, call a Drover closer, and fly beside a loaded Drover. If you are far away, or do not land within a minute, one of them lands, takes the crew aboard and flies it to the yard. In a strong storm they land.
 
 The settings are in `src/world/lift/config.js`.
 
@@ -174,11 +189,12 @@ The settings are in `src/world/lift/config.js`.
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
 | `src/world/city/` | Meridane: street plan, architecture, stone material |
 | `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground |
-| `src/world/lift/` | The Drovers: shapes, flight, clamps, hanging load, decisions; larks, crews and sleds |
+| `src/world/lift/` | The Drovers: shapes, flight, clamps, hanging load, decisions; larks, crews, sleds, and the patrol |
 | `src/world/harrow/` | The harrows: behaviour, hearing, habitat, body, moving ground |
 | `src/aircraft/` | The F-35B, the F-22A and the flight data |
 | `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |
-| `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco), weapons, input, cameras and instruments |
+| `src/aircraft/khamsin/` | The Khamsin: all sizes and settings (`config.js`), hull, visor, cockpit, instruments, wings, landing gear |
+| `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco and the Khamsin), weapons, input, cameras and instruments |
 | `src/effects/` | Dust, sand and flares |
 | `tests/` | Automatic flight checks and pictures |
 | `archive/` | Earlier single-file versions and the scripts that made them |
@@ -206,8 +222,8 @@ Pictures go to `tests/out/`. To run one check, use for example `node tests/c1.cj
 
 ## Status
 
-Flight, landing, storm, weapon, harrow and lift checks pass in a simulated browser. The Sirocco's sound is measured for loudness and pulse, but nobody has judged it by ear. Frame rate on real hardware, touch, gamepad and joystick are not tested yet.
+Flight, landing, storm, weapon, harrow and lift checks pass in a simulated browser. The sound of both ornithopters is measured for loudness and pulse, but nobody has judged it by ear. The patrol uses a simpler flight model than the player's Khamsin, and it casts no shadow on the sand. Frame rate on real hardware, touch, gamepad and joystick are not tested yet.
 
 ## Credits
 
-Saltwind is an independent project. Its worlds, city, machines, the Drovers, the harrows, the floating stone Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines, the Drovers, the harrows, the floating stone Vael, the Sirocco and the Khamsin are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

@@ -17,7 +17,7 @@ let first = true;
 export function go() {
   if (first && Q.heli && !window.SWTEST && $('from').value == 'ground') {
     parkCold();
-    say('Hold Space to start the Sirocco');
+    say(`Hold Space to start the ${Q.name}`);
   }
   if (first && !state.sea && !window.SWTEST && $('from').value == 'dredge') nearDredge();
   if (first && !state.sea && !window.SWTEST && $('from').value == 'harrow') startEncounter();

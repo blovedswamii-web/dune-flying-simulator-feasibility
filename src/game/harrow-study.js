@@ -15,6 +15,7 @@ import { nearDredge } from './flight.js';
 import { panelClick, panelHtml, panelInput, panelTick } from './lift-study.js';
 import { reset } from '../world/lift/fleet.js';
 import { resetCrew } from '../world/lift/crew.js';
+import { resetPatrol } from '../world/lift/patrol.js';
 
 export const watch = { on: false, h: null };
 export function toggleWatch() {
@@ -57,6 +58,7 @@ export function startEncounter() {
   if (!encounter()) return say('No room for the encounter here');
   reset();
   resetCrew();
+  resetPatrol();
   nearDredge();
   S.dead = 0;
   watch.h = null;

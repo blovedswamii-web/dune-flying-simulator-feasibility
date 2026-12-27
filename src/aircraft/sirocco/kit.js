@@ -84,7 +84,7 @@ const wearT = canv(1024, 1024, (g) => {
   }
 });
 wearT.wrapS = wearT.wrapT = THREE.RepeatWrapping;
-const M = (color, roughness, metalness, o = {}) =>
+export const metal = (color, roughness, metalness, o = {}) =>
   new THREE.MeshStandardMaterial({
     color,
     roughness,
@@ -96,6 +96,7 @@ const M = (color, roughness, metalness, o = {}) =>
     bumpScale: 0.7,
     ...o,
   });
+const M = metal;
 export const MT = {
   shell: M(0x64676a, 0.5, 0.55), // charcoal armour
   black: M(0x2f3134, 0.36, 0.5), // obsidian armour
@@ -189,7 +190,126 @@ export class Kit {
   }
 }
 
-/* The body: superellipse sections [z, half width, top, bottom, centre height] */
+/* Shape tools for a body of superellipse sections [z, half width, top, bottom, centre height].
+   low: roundness of the lower half. A small number makes a flat bottom. */
+export function makeBody(SEC, low = 0.8) {
+  const sec = (z) => {
+    let i = 0;
+    while (i < SEC.length - 2 && z > SEC[i + 1][0]) i++;
+    const a = SEC[max(i - 1, 0)],
+      b = SEC[i],
+      c = SEC[i + 1],
+      d = SEC[min(i + 2, SEC.length - 1)],
+      t = min(1, max(0, (z - b[0]) / (c[0] - b[0])));
+    return b.map((_, k) =>
+      k
+        ? b[k] +
+          0.5 *
+            t *
+            (c[k] -
+              a[k] +
+              t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k])))
+        : z,
+    );
+  };
+  /* Point on the body at height angle a in degrees (0 = right side, 90 = top), moved outward by o metres */
+  const at = (z, a, o = 0) => {
+    const [, w, t, b, y] = sec(z),
+      f = (d) => {
+        const c = cos((d * PI) / 180),
+          s = sin((d * PI) / 180);
+        const e = s > 0 ? 0.8 : low;
+        return [Math.sign(c) * abs(c) ** e * w, y + Math.sign(s) * abs(s) ** e * (s > 0 ? t : b)];
+      },
+      p = f(a),
+      u = f(a - 2),
+      v = f(a + 2),
+      l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
+    return V3(p[0] + ((v[1] - u[1]) / l) * o, p[1] - ((v[0] - u[0]) / l) * o, z);
+  };
+  /* One armour shell: a curved plate that floats above the skeleton. lift raises the rear edge, so that it overlaps the next one */
+  function shell(kit, z0, z1, a0, a1, mat, { off = 0.05, lift = 0.06, th = 0.09, skew = 0 } = {}) {
+    const L = z1 - z0,
+      na = max(3, floor(abs(a1 - a0) / 7)),
+      nz = max(3, floor(L / 0.16)),
+      b = 0.045,
+      us = [0, b / L],
+      vs = [0, 1.6 / abs(a1 - a0)];
+    for (let i = 1; i < nz; i++) us.push(i / nz);
+    for (let i = 1; i < na; i++) vs.push(i / na);
+    us.push(1 - b / L, 1);
+    vs.push(1 - vs[1], 1);
+    const p = [],
+      c = [],
+      ix = [],
+      P = (u, v, o) => at(z0 + L * u + skew * abs(v * 2 - 1), a0 + (a1 - a0) * v, off + lift * u * u - o);
+    const nu = us.length,
+      nv = vs.length;
+    us.forEach((u, i) =>
+      vs.forEach((v, j) => {
+        const e = i == 0 || j == 0 || i == nu - 1 || j == nv - 1,
+          r = i == 1 || j == 1 || i == nu - 2 || j == nv - 2,
+          q = P(u, v, e ? 0.03 : 0),
+          d = min(1, max(0, (0.1 - q.y) / 1.1)) * 0.8; // dust gathers low on the body
+        p.push(q.x, q.y, q.z);
+        const w = r || e ? 1.55 + rand() * 1.1 : 0.9 + rand() * 0.2;
+        c.push(w * (1 + (DUST[0] - 1) * d), w * (1 + (DUST[1] - 1) * d), w * (1 + (DUST[2] - 1) * d));
+      }),
+    );
+    const flip = a1 > a0;
+    for (let i = 0; i < nu - 1; i++)
+      for (let j = 0; j < nv - 1; j++) {
+        const a = i * nv + j,
+          d = a + nv;
+        flip ? ix.push(a, d, a + 1, a + 1, d, d + 1) : ix.push(a, a + 1, d, d, a + 1, d + 1);
+      }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+    g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+    g.setIndex(ix);
+    g.computeVertexNormals();
+    kit.put(g, mat, null);
+    // the thickness of the plate
+    const e = [],
+      ring = [];
+    vs.forEach((v) => ring.push([0, v]));
+    us.slice(1).forEach((u) => ring.push([u, 1]));
+    [...vs]
+      .reverse()
+      .slice(1)
+      .forEach((v) => ring.push([1, v]));
+    [...us]
+      .reverse()
+      .slice(1)
+      .forEach((u) => ring.push([u, 0]));
+    for (let i = 0; i < ring.length - 1; i++) {
+      const A = P(...ring[i], 0.03),
+        B = P(...ring[i + 1], 0.03),
+        C = P(...ring[i + 1], 0.03 + th),
+        D = P(...ring[i], 0.03 + th);
+      e.push(...A, ...B, ...C, ...A, ...C, ...D);
+    }
+    const k = new THREE.BufferGeometry();
+    k.setAttribute('position', new THREE.Float32BufferAttribute(e, 3));
+    k.computeVertexNormals();
+    kit.put(k, MT.ti, null, [0.42, 0.41, 0.39]);
+  }
+  /* The same shell on both sides */
+  const pair = (kit, z0, z1, a0, a1, mat, o) => {
+    shell(kit, z0, z1, a0, a1, mat, o);
+    shell(kit, z0, z1, 180 - a0, 180 - a1, mat, o);
+  };
+  /* A row of bolts on the body */
+  const bolts = (kit, L, r = 0.026) => {
+    for (const [z, a, o = 0.06] of L) {
+      const p = at(z, a, o),
+        q = at(z, a, o + 0.03);
+      kit.rod(p, q, r, MT.steel, r, 6);
+    }
+  };
+  return { sec, at, shell, pair, bolts };
+}
+/* The Sirocco's body */
 const SEC = [
   [-5.3, 0.5, 0.28, 0.32, -0.42],
   [-4.95, 0.88, 0.54, 0.52, -0.3],
@@ -205,115 +325,4 @@ const SEC = [
   [5.0, 0.76, 0.62, 0.54, 0.16],
   [5.75, 0.28, 0.24, 0.22, 0.24],
 ];
-const sec = (z) => {
-  let i = 0;
-  while (i < SEC.length - 2 && z > SEC[i + 1][0]) i++;
-  const a = SEC[max(i - 1, 0)],
-    b = SEC[i],
-    c = SEC[i + 1],
-    d = SEC[min(i + 2, SEC.length - 1)],
-    t = min(1, max(0, (z - b[0]) / (c[0] - b[0])));
-  return b.map((_, k) =>
-    k
-      ? b[k] +
-        0.5 *
-          t *
-          (c[k] - a[k] + t * (2 * a[k] - 5 * b[k] + 4 * c[k] - d[k] + t * (3 * (b[k] - c[k]) + d[k] - a[k])))
-      : z,
-  );
-};
-/* Point on the body at height angle a in degrees (0 = right side, 90 = top), moved outward by o metres */
-export const at = (z, a, o = 0) => {
-  const [, w, t, b, y] = sec(z),
-    f = (d) => {
-      const c = cos((d * PI) / 180),
-        s = sin((d * PI) / 180);
-      return [Math.sign(c) * abs(c) ** 0.8 * w, y + Math.sign(s) * abs(s) ** 0.8 * (s > 0 ? t : b)];
-    },
-    p = f(a),
-    u = f(a - 2),
-    v = f(a + 2),
-    l = Math.hypot(v[0] - u[0], v[1] - u[1]) || 1;
-  return V3(p[0] + ((v[1] - u[1]) / l) * o, p[1] - ((v[0] - u[0]) / l) * o, z);
-};
-/* One armour shell: a curved plate that floats above the skeleton. lift raises the rear edge, so that it overlaps the next one */
-export function shell(kit, z0, z1, a0, a1, mat, { off = 0.05, lift = 0.06, th = 0.09, skew = 0 } = {}) {
-  const L = z1 - z0,
-    na = max(3, floor(abs(a1 - a0) / 7)),
-    nz = max(3, floor(L / 0.16)),
-    b = 0.045,
-    us = [0, b / L],
-    vs = [0, 1.6 / abs(a1 - a0)];
-  for (let i = 1; i < nz; i++) us.push(i / nz);
-  for (let i = 1; i < na; i++) vs.push(i / na);
-  us.push(1 - b / L, 1);
-  vs.push(1 - vs[1], 1);
-  const p = [],
-    c = [],
-    ix = [],
-    P = (u, v, o) => at(z0 + L * u + skew * abs(v * 2 - 1), a0 + (a1 - a0) * v, off + lift * u * u - o);
-  const nu = us.length,
-    nv = vs.length;
-  us.forEach((u, i) =>
-    vs.forEach((v, j) => {
-      const e = i == 0 || j == 0 || i == nu - 1 || j == nv - 1,
-        r = i == 1 || j == 1 || i == nu - 2 || j == nv - 2,
-        q = P(u, v, e ? 0.03 : 0),
-        d = min(1, max(0, (0.1 - q.y) / 1.1)) * 0.8; // dust gathers low on the body
-      p.push(q.x, q.y, q.z);
-      const w = r || e ? 1.55 + rand() * 1.1 : 0.9 + rand() * 0.2;
-      c.push(w * (1 + (DUST[0] - 1) * d), w * (1 + (DUST[1] - 1) * d), w * (1 + (DUST[2] - 1) * d));
-    }),
-  );
-  const flip = a1 > a0;
-  for (let i = 0; i < nu - 1; i++)
-    for (let j = 0; j < nv - 1; j++) {
-      const a = i * nv + j,
-        d = a + nv;
-      flip ? ix.push(a, d, a + 1, a + 1, d, d + 1) : ix.push(a, a + 1, d, d, a + 1, d + 1);
-    }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
-  g.setIndex(ix);
-  g.computeVertexNormals();
-  kit.put(g, mat, null);
-  // the thickness of the plate
-  const e = [],
-    ring = [];
-  vs.forEach((v) => ring.push([0, v]));
-  us.slice(1).forEach((u) => ring.push([u, 1]));
-  [...vs]
-    .reverse()
-    .slice(1)
-    .forEach((v) => ring.push([1, v]));
-  [...us]
-    .reverse()
-    .slice(1)
-    .forEach((u) => ring.push([u, 0]));
-  for (let i = 0; i < ring.length - 1; i++) {
-    const A = P(...ring[i], 0.03),
-      B = P(...ring[i + 1], 0.03),
-      C = P(...ring[i + 1], 0.03 + th),
-      D = P(...ring[i], 0.03 + th);
-    e.push(...A, ...B, ...C, ...A, ...C, ...D);
-  }
-  const k = new THREE.BufferGeometry();
-  k.setAttribute('position', new THREE.Float32BufferAttribute(e, 3));
-  k.computeVertexNormals();
-  kit.put(k, MT.ti, null, [0.42, 0.41, 0.39]);
-}
-/* The same shell on both sides */
-export const pair = (kit, z0, z1, a0, a1, mat, o) => {
-  shell(kit, z0, z1, a0, a1, mat, o);
-  shell(kit, z0, z1, 180 - a0, 180 - a1, mat, o);
-};
-/* A row of bolts on the body */
-export const bolts = (kit, L, r = 0.026) => {
-  for (const [z, a, o = 0.06] of L) {
-    const p = at(z, a, o),
-      q = at(z, a, o + 0.03);
-    kit.rod(p, q, r, MT.steel, r, 6);
-  }
-};
-export { sec };
+export const { sec, at, shell, pair, bolts } = makeBody(SEC);

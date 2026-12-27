@@ -35,6 +35,10 @@ import { cabin, canopy, lever, panel, pedals, stick } from '../aircraft/sirocco/
 import { poseGear } from '../aircraft/sirocco/gear.js';
 import { poseWings } from '../aircraft/sirocco/wings.js';
 import { O, TU } from '../aircraft/sirocco/tuning.js';
+import { fins5, gear5, tint5, wings5 } from '../aircraft/khamsin.js';
+import { setBoost as boost5 } from '../aircraft/khamsin/hull.js';
+import * as C5 from '../aircraft/khamsin/cabin.js';
+import { drawPanel as panel5 } from '../aircraft/khamsin/panel.js';
 import { drawPanel } from './instruments.js';
 import { tuningTick } from './tuning-panel.js';
 import { fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
@@ -58,7 +62,8 @@ export function pose(dt) {
   craft.position.copy(S.p);
   craft.quaternion.copy(S.q);
   const V = S.ias;
-  if (Q.heli) S.gear = clamp(S.gear + clamp((S.landed ? 1 : O.gearT) - S.gear, -dt / 1.6, dt / 1.6));
+  if (Q.heli)
+    S.gear = clamp(S.gear + clamp((S.landed ? 1 : O.gearT) - S.gear, -dt / TU.gearT, dt / TU.gearT));
   else {
     S.gear = lerp(
       S.gear,
@@ -74,7 +79,7 @@ export function pose(dt) {
       l.position.y = -0.45 - S.cy;
     });
   }
-  Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : poseSirocco(dt);
+  Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : Q.heavy ? poseKhamsin(dt) : poseSirocco(dt);
   if (Q.jet) Q.body.position.y += S.cy;
   for (const n of NAV) {
     const t = U.uTime.value % 1.4,
@@ -141,15 +146,15 @@ function downwash(dt) {
   const k = clamp(O.n) * ss(34, 2, S.agl) ** 1.2 * (S.landed ? 0.75 : 1),
     soft = onPad() || onStrip(S.p.x, S.p.z) ? 0.22 : 1;
   S.haze = clamp((S.haze || 0) + ((k * soft * (state.sea ? 0 : 1) > 0.25 ? k * 0.16 : -0.22) - 0.02) * dt);
-  S.wd = (S.wd || 0) + k * soft * 7.5 * dt * 60;
+  S.wd = (S.wd || 0) + k * soft * 7.5 * Q.size * dt * 60;
   const V = 1 + S.haze * 0.5;
   while (S.wd > 1) {
     S.wd--;
     const a = rnd() * 6.283,
-      r = 4 + rnd() * 9 + S.agl * 0.22,
+      r = (4 + rnd() * 9) * Q.size + S.agl * 0.22,
       x = S.p.x + cos(a) * r,
       z = S.p.z + sin(a) * r,
-      v = (8 + rnd() * 13) * (0.5 + 0.6 * k),
+      v = (8 + rnd() * 13) * (0.5 + 0.6 * k) * Q.size,
       sw = 0.35; // the ring also turns a little
     if (rnd() < 0.3)
       puff(
@@ -299,6 +304,37 @@ function poseSirocco(dt) {
   lever.rotation.x = lerp(lever.rotation.x, 0.1 + 0.55 * clamp(O.load) + 0.12 * (S.col || 0), k);
   pedals.forEach((p, i) => (p.position.z = lerp(p.position.z, -4.02 + (i ? -1 : 1) * I.yaw * 0.06, k)));
 }
+function poseKhamsin(dt) {
+  if (!state.playing) {
+    Object.assign(O, { f: 3.4, A: 0.42, n: 1, fast: 0.1, inc: 0.12, boot: 1 });
+    S.fold = 0;
+    S.gear = 1;
+    S.g = 1;
+  }
+  wings5.pose(dt);
+  gear5.pose(ss(0, 1, S.gear), Q.foot, dt);
+  boost5(S.jt || 0, O.load);
+  fins5.forEach((g, i) =>
+    g.quaternion.setFromAxisAngle(g.ax, clamp((i ? 1 : -1) * O.ang[2] * 0.9 - O.ang[1] * 0.7, -0.4, 0.4)),
+  );
+  const T = U.uTime.value,
+    k = 1 - exp(-dt * 7),
+    vb = calm ? 0 : clamp(S.amp, 0, 1.4) * (0.45 + 0.65 * ss(0.4, 1.05, O.load)) * min(1, O.f / TU.hz);
+  O.vib = vb;
+  // a heavy frame: the whole body moves with each stroke
+  Q.body.position.y = 0.019 * cos(2 * O.phase) * vb;
+  Q.body.rotation.x = 0.0014 * sin(2 * O.phase + 1) * vb;
+  C5.panel.position.y = 0.62 + (0.001 * sin(T * 131) + 0.0018 * cos(2 * O.phase)) * vb;
+  C5.cabin.position.x = 0.0009 * sin(T * 111) * vb;
+  for (const o of C5.sticks) {
+    o.rotation.x = lerp(o.rotation.x, clamp(I.pitch + I.my, -1, 1) * 0.24, k);
+    o.rotation.z = lerp(o.rotation.z, -clamp(I.roll + I.mx, -1, 1) * 0.24, k);
+  }
+  for (const o of C5.levers)
+    o.rotation.x = lerp(o.rotation.x, 0.05 + 0.4 * clamp(O.load) + 0.12 * (S.col || 0), k);
+  for (const o of C5.pedals) o.position.z = lerp(o.position.z, -5.72 - o.h * I.yaw * 0.08, k);
+  tint5.visible = state.view == 1 && state.playing;
+}
 let menuA = 0;
 const camV = V3(),
   camA = V3(),
@@ -340,7 +376,7 @@ export function camera(dt) {
   if (!state.playing) {
     menuA += dt * (calm ? 0.02 : 0.07);
     const a = menuA + 0.9,
-      r = Q.heli ? 25 : 21;
+      r = Q.heli ? 25 * Q.size : 21;
     cam.position
       .set(sin(a) * r, 2.6 + 2 * sin(a * 0.7), cos(a) * r)
       .applyAxisAngle(V3(0, 1, 0), eul.setFromQuaternion(S.q).y)
@@ -395,7 +431,7 @@ export function camera(dt) {
     cq.copy(S.q);
   } else if (Q.heli && state.view == 2) {
     // free orbit around the aircraft, level with the ground
-    const r = 24 * zoom,
+    const r = 24 * Q.size * zoom,
       p = clamp(look.y + 0.18, -1.35, 1.45),
       a = look.x + eul.setFromQuaternion(S.q).y + 0.7;
     cam.position.set(sin(a) * cos(p) * r, sin(p) * r, cos(a) * cos(p) * r).add(S.p);
@@ -498,7 +534,7 @@ function chase(dt) {
   const ac = tv.copy(S.v).sub(camV).divideScalar(max(dt, 1e-3)).clampLength(0, 25);
   camV.copy(S.v);
   camA.lerp(ac, 1 - exp(-dt * 1.6));
-  const d = (21 + 6 * ss(10, 110, V)) * zoom,
+  const d = (21 + 6 * ss(10, 110, V)) * Q.size * zoom,
     a = cYaw + look.x,
     e = clamp(0.2 + look.y - cPit, -1.2, 1.4);
   cam.position
@@ -656,7 +692,7 @@ export function drawHud(dt) {
     const v = S.v.y;
     $('vs').textContent = (v > 0.05 ? '+' : '') + v.toFixed(1).replace('-0.0', '0.0').replace('-', '−');
     $('agl').textContent = Math.round(max(S.agl, 0));
-    if (state.view == 1) Q.heli ? drawPanel(hd) : panorama(hd);
+    if (state.view == 1) Q.heavy ? panel5(hd) : Q.heli ? drawPanel(hd) : panorama(hd);
     tuningTick();
     studyTick(0.1);
     opsTick();
