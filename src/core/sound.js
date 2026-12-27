@@ -134,9 +134,9 @@ export function sound() {
 export function mix() {
   if (!au) return;
   const t = AC.currentTime,
-    s = (p, v) => p.setTargetAtTime(v, t, 0.05),
+    s = (p, v) => isFinite(v) && p.setTargetAtTime(v, t, 0.05),
     on = state.playing && $('snd').checked ? 1 : 0,
-    V = S.ias;
+    V = S.ias || 0;
   s(au.out.gain, 0.55 * on);
   s(au.wind.b.frequency, 250 + min(V, 160) * 9);
   const q = max(

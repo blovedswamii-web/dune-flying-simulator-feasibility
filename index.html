@@ -74,11 +74,20 @@
               <option value="2">Ultra</option>
             </select></label
           >
+          <label
+            >Day length
+            <select id="day">
+              <option value="48">48 minutes</option>
+              <option value="12">12 minutes</option>
+              <option value="0">Sun stands still</option>
+            </select></label
+          >
           <label id="fromL"
-            >Sirocco start
+            >Start
             <select id="from">
-              <option value="ground">On the pad, cold</option>
+              <option value="ground">On the pad, cold (Sirocco)</option>
               <option value="air">In flight</option>
+              <option value="dredge">Near a dredge</option>
             </select></label
           >
           <label><input type="checkbox" id="assist" checked />Flight assist</label>
@@ -126,6 +135,8 @@
           <dd>Cannon, missile, next target</dd>
           <dt>X, N, B</dt>
           <dd>Flares, chase drone, sandstorm</dd>
+          <dt>Y, O</dt>
+          <dd>Near a dredge: stop or start it, call the lift frame</dd>
           <dt>Drag, wheel</dt>
           <dd>Look around, zoom</dd>
         </dl>

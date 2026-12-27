@@ -5,8 +5,9 @@ import { say } from '../core/messages.js';
 import { Q, kind, setKind } from '../aircraft/data.js';
 import { popFlares } from '../effects/flares.js';
 import { WP, callBandit, launch, nextTgt } from './weapons.js';
-import { TIMES, setTime, tod } from '../world/time.js';
+import { TIMES, clock, nextTime as jump, tod } from '../world/time.js';
 import { hud } from '../core/post.js';
+import { liftNear, orderNear } from '../world/dredge.js';
 import { toggleStorm } from '../world/storm.js';
 import { landMode } from './flight.js';
 import { resetOrni, toggleGear, toggleHover, toggleWingLock } from './ornithopter.js';
@@ -25,8 +26,8 @@ export const nextView = () => {
     );
   },
   nextTime = () => {
-    setTime(tod + 1);
-    say(TIMES[tod].n);
+    jump();
+    say(TIMES[tod].n + ', ' + clock());
   };
 addEventListener('keydown', (e) => {
   // Ctrl is the descent key of the Sirocco, so it may be held with other keys
@@ -49,6 +50,8 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyK') launch();
   if (e.code == 'KeyL') nextTgt();
   if (e.code == 'KeyN') callBandit();
+  if (e.code == 'KeyY' && !state.sea) orderNear();
+  if (e.code == 'KeyO' && !state.sea) liftNear();
   if (e.code == 'KeyU') toggleTuning();
   if (!Q.heli) return;
   if (e.code == 'KeyH') toggleHover();

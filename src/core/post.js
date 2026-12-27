@@ -6,6 +6,8 @@ import { R, U, cam, draw, maskRT, post, rt, scene } from './renderer.js';
 import { craft } from '../aircraft/parts.js';
 import { maskCam, maskMat } from '../aircraft/data.js';
 import { exposure } from '../world/time.js';
+import { dredgeShadow, nearD, nearest } from '../world/dredge.js';
+import { STACKS } from '../world/dredge/model.js';
 
 export let main,
   blo = [],
@@ -25,10 +27,10 @@ upM.transparent = true;
 const finM = post(
   `uniform sampler2D t,b;uniform vec3 s;uniform float ex,tm,asp;
 vec3 aces(vec3 v){v=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777)*v;v=(v*(v+.0245786)-.000090537)/(v*(.983729*v+.432951)+.238081);return clamp(mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602)*v,0.,1.);}
-uniform vec3 heat;void main(){float hb=vU.y-heat.x-(vU.x-.5)*heat.y,ha=heat.z*exp(-hb*hb*420.);vec2 hv=vU+vec2(sin(vU.y*410.+heat.x*90.+tm*8.98)*.55+sin(vU.y*170.-tm*5.386+vU.x*23.),sin(vU.x*120.+tm*6.283+vU.y*260.))*vec2(.0011,.0007)*ha;vec3 c=texture2D(t,hv).rgb;vec3 g=texture2D(b,vU).rgb;c+=g*.035;
+uniform vec3 heat;uniform vec4 hot;void main(){float hb=vU.y-heat.x-(vU.x-.5)*heat.y,ha=heat.z*exp(-hb*hb*420.);vec2 hv=vU+vec2(sin(vU.y*410.+heat.x*90.+tm*8.98)*.55+sin(vU.y*170.-tm*5.386+vU.x*23.),sin(vU.x*120.+tm*6.283+vU.y*260.))*vec2(.0011,.0007)*ha;{vec2 e=(vU-hot.xy)*vec2(asp,1.)/max(hot.z,1e-3);e.y-=.8;float k=hot.w*exp(-e.x*e.x*1.6-e.y*e.y*.7);hv+=vec2(sin(vU.y*300./max(hot.z*6.,.3)-tm*18.)+.6*sin(vU.x*230.+tm*11.),cos(vU.y*210.-tm*14.))*.0016*k;}vec3 c=texture2D(t,hv).rgb;vec3 g=texture2D(b,vU).rgb;c+=g*.035;
  if(s.z>0.){vec2 d=(s.xy-vU)/20.;vec2 u=vU;float w=1.;vec3 r=vec3(0.);u+=d*fract(sin(dot(vU,vec2(12.9,78.2))*437.)*43758.5);for(int i=0;i<20;i++){r+=min(texture2D(b,u).rgb,vec3(12.))*w;u+=d;w*=.93;}c+=min(r*.0007,vec3(.35))*s.z;}
  vec2 q=vU-.5;c*=1.-dot(q,q)*.55;c=aces(c*ex*1.5);c=mix(vec3(dot(c,vec3(.2126,.7152,.0722))),c,1.14);c=max(c,0.);c=pow(c,vec3(1./2.2));c+=(fract(sin(dot(vU+tm,vec2(12.9898,78.233)))*43758.5453)-.5)*.010;gl_FragColor=vec4(c,1.);}`,
-  mk({ t: null, b: null, s: V3(), ex: 1, tm: 0, asp: 1, heat: V3() }),
+  mk({ t: null, b: null, s: V3(), ex: 1, tm: 0, asp: 1, heat: V3(), hot: new THREE.Vector4() }),
 );
 export function resize() {
   const w = innerWidth,
@@ -62,6 +64,7 @@ export function renderFrame() {
   maskCam.updateMatrixWorld();
   U.uMaskM.value.multiplyMatrices(maskCam.projectionMatrix, maskCam.matrixWorldInverse);
   const vis = craft.visible;
+  dredgeShadow();
   R.setClearColor(0, 1);
   // the craft alone, from the sun, gives its ground shadow
   const hid = scene.children.filter((o) => o !== craft && o.visible);
@@ -110,6 +113,30 @@ export function renderFrame() {
       (-r.y * cam.aspect) / max(0.2, hypot(r.x, r.z)),
       abs(d.y) > 0.9 || calm ? 0 : ss(0.05, 0.35, U.uSun.value.y) * ss(1100, 150, S.agl) * (1 - ST.near),
     );
+  }
+  {
+    // hot air above the exhaust stacks of a dredge
+    const d = nearest;
+    f.asp.value = cam.aspect;
+    f.hot.value.w = 0;
+    if (d && nearD < 2500 && !state.sea && !calm) {
+      const p = V3(
+          d.vx + Math.sin(d.yaw) * STACKS[1][1],
+          d.y + d.air + 37,
+          d.vz + Math.cos(d.yaw) * STACKS[1][1],
+        ),
+        v = p.clone().sub(cam.position);
+      if (v.dot(cam.getWorldDirection(V3())) > 1) {
+        const D = v.length();
+        p.project(cam);
+        f.hot.value.set(
+          p.x * 0.5 + 0.5,
+          p.y * 0.5 + 0.5,
+          9 / (D * Math.tan((cam.fov * Math.PI) / 360)),
+          d.heat * ss(2500, 900, D),
+        );
+      }
+    }
   }
   draw(finM, null);
 }

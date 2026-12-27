@@ -92,7 +92,7 @@ export function buildObjects() {
   }
   inst(merge(M), plain, masts);
   buildCity(plain, C, { teal, dk, bone });
-  buildDredge(plain, C, { teal, dk, bone });
+  buildDredge();
   // town: tall slotted wind towers around half-buried cistern domes, joined by curved walls
   const och = [0.56, 0.4, 0.27],
     pale = [0.7, 0.6, 0.47],

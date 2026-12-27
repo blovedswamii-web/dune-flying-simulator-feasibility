@@ -37,11 +37,13 @@ import {
   station,
   towns,
   wet as brine,
+  windAt,
   wrap,
 } from '../world/terrain.js';
 import { U } from '../core/renderer.js';
 import { BIG, bigA, bigH, bigU } from '../world/waves.js';
 import { onStrip, strip } from '../world/runway.js';
+import { dredges } from '../world/dredge.js';
 import { hitCarrier } from '../world/carrier.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
@@ -77,6 +79,20 @@ export function spawn() {
   S.glide = false;
   S.out = S.mode = S.hm = S.th = 0;
   S.effC = S.pow;
+  if (Q.heli) resetOrni();
+}
+/* In flight, with the first dredge ahead */
+export function nearDredge() {
+  const d = dredges[0],
+    R = Q.jet ? 2600 : 750;
+  if (!d) return;
+  const a = Math.atan2(WIND.z, WIND.x) + 2.2,
+    x = d.x + cos(a) * R,
+    z = d.z + sin(a) * R;
+  S.p.set(((x % P) + P) % P, 0, ((z % P) + P) % P);
+  S.p.y = max(gAt(x, z), d.y) + (Q.jet ? 260 : 110);
+  S.v.set(-cos(a), 0, -sin(a)).multiplyScalar(Q.jet ? Q.v0 : 25);
+  S.q.setFromEuler(eul.set(0, Math.atan2(cos(a), sin(a)), 0));
   if (Q.heli) resetOrni();
 }
 /* The Sirocco on the ground, with its systems off */
@@ -116,7 +132,9 @@ export const landMode = () => {
   }
 };
 export function step(dt, I) {
-  const wind = tw.copy(WIND).multiplyScalar(5 + 3 * sin(U.uTime.value * 0.21)),
+  const wind = tw
+      .copy(WIND)
+      .multiplyScalar((5 + 3 * sin(U.uTime.value * 0.21)) * windAt(S.p.x, S.p.z, S.agl)),
     [sx, sz] = slope(S.p.x, S.p.z, 20),
     lo = exp(-S.agl / 170);
   wind.y = clamp(wind.x * sx + wind.z * sz, -5, 6) * lo * 1.1;

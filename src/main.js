@@ -40,7 +40,23 @@ import './game/view.js';
 import { $, PI, clamp, max, min } from './core/util.js';
 import { I, K, S, ST, look, state } from './core/state.js';
 import { say } from './core/messages.js';
-import { arches, city, gAt, groves, hAt, masts, plan, solids, station, towns } from './world/terrain.js';
+import {
+  H,
+  ROCK,
+  oreAt,
+  windAt,
+  fields,
+  arches,
+  city,
+  gAt,
+  groves,
+  hAt,
+  masts,
+  plan,
+  solids,
+  station,
+  towns,
+} from './world/terrain.js';
 import { R, U, cam, scene } from './core/renderer.js';
 import { buildWorld } from './world/build.js';
 import { stormEdge } from './world/landing.js';
@@ -61,8 +77,11 @@ import { mix, tap } from './core/sound.js';
 import { callBandit, WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
 import { crests, devils, sandTick } from './effects/sand.js';
 import { dredgeTick, dredges } from './world/dredge.js';
+import { markAt } from './world/dredge/marks.js';
+import { callLift, history, order, stepDredge } from './world/dredge/sim.js';
+import { dredgeSound } from './core/sound-dredge.js';
 import { buildObjects } from './world/objects.js';
-import { setTime, tod } from './world/time.js';
+import { dayTick, hour, setHour, setTime } from './world/time.js';
 import { Hh, W, renderFrame, resize } from './core/post.js';
 import { callStorm, stormTick, toggleStorm } from './world/storm.js';
 import { landMode, parkCold, spawn, step } from './game/flight.js';
@@ -116,6 +135,7 @@ function advance(dt) {
   }
   pose(dt);
   camera(dt);
+  dayTick(dt);
   stormTick(dt);
   flareTick(dt);
   weaponTick(dt);
@@ -126,6 +146,7 @@ function advance(dt) {
   sandTick(dt);
   vortexTick(dt);
   mix();
+  dredgeSound(dt);
 }
 function frame(t) {
   requestAnimationFrame(frame);
@@ -176,13 +197,13 @@ async function boot(d) {
   worlds.sea.forEach((o) => (o.visible = false));
   spawn();
   const s = d?.s;
-  let t = 0;
+  let t = 16.56;
   if (s && s.p) {
     S.p.fromArray(s.p);
     S.v.fromArray(s.v);
     S.q.fromArray(s.q);
     S.pow = s.pow;
-    t = s.t;
+    t = s.t ?? 16.56;
     setKind(KIND[s.k] ? s.k : kind);
     s.f.forEach((f, i) => masts[i] && (masts[i].found = f));
     if (s.st) Object.assign(ST, s.st);
@@ -190,7 +211,7 @@ async function boot(d) {
   }
   if (!s) setKind(kind);
   resize();
-  setTime(t);
+  setHour(t);
   if (s?.map == 'sea') {
     setMap('sea');
     S.p.fromArray(s.p);
@@ -261,6 +282,15 @@ async function boot(d) {
     renderFrame,
     drawHud,
     setTime,
+    setHour,
+    get hour() {
+      return hour;
+    },
+    heights: () => [H, ROCK],
+    work: { callLift, history, order, stepDredge, markAt },
+    oreAt,
+    windAt,
+    fields,
     spawn,
     hAt,
     go,
@@ -291,7 +321,7 @@ window.claude?.hot?.snapshot?.(() =>
           pow: S.pow,
           k: kind,
           map: state.sea ? 'sea' : 'desert',
-          t: tod,
+          t: hour,
           f: masts.map((m) => m.found),
           st: { x: ST.x, z: ST.z, r: ST.r, i: ST.i, on: ST.on, left: ST.left },
         },

@@ -2,7 +2,7 @@
 import { $, cp } from '../core/util.js';
 import { S, state } from '../core/state.js';
 import { Q } from '../aircraft/data.js';
-import { parkCold } from './flight.js';
+import { nearDredge, parkCold } from './flight.js';
 import { say } from '../core/messages.js';
 import { cam } from '../core/renderer.js';
 import { AC, sound } from '../core/sound.js';
@@ -17,6 +17,7 @@ export function go() {
     parkCold();
     say('Hold Space to start the Sirocco');
   }
+  if (first && !state.sea && !window.SWTEST && $('from').value == 'dredge') nearDredge();
   first = false;
   $('fromL').hidden = true; // only the first flight has a choice of start
   sound();

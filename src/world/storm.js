@@ -82,4 +82,7 @@ export function stormTick(dt) {
     ST.i < 0.01 ? 0 : ST.i,
   );
   scene.environmentIntensity = 1 - 0.5 * ST.near;
+  // sand streams along the ground in gusts, and hardest in a storm
+  U.uGust.value =
+    0.3 + 0.25 * sin(U.uTime.value * 0.37) * sin(U.uTime.value * 0.13) + 1.3 * ST.i * ss(900, 0, e);
 }

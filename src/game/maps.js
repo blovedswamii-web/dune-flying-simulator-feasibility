@@ -5,7 +5,7 @@ import { say } from '../core/messages.js';
 import { blankTex as blank } from '../core/renderer.js';
 import { U } from '../core/renderer.js';
 import { seaOn, seaPhase } from '../world/waves.js';
-import { setTime, tod } from '../world/time.js';
+import { hour, setHour } from '../world/time.js';
 import { cA, cV, whirl } from '../effects/sand.js';
 import { spawn } from './flight.js';
 
@@ -28,7 +28,7 @@ export function setMap(k) {
   $('map').value = sea ? 'sea' : 'desert';
   $('fade').style.background = sea ? '#8fc4c6' : ''; // crash screen: water or sand
   $('bstorm').style.display = sea ? 'none' : '';
-  setTime(tod);
+  setHour(hour);
   spawn();
   seaPhase();
   S.dead = 0;

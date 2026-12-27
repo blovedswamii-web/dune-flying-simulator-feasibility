@@ -8,6 +8,8 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 |---|---|
 | ![Meridane behind its rock reef](docs/desert.jpg) | ![The Sirocco ornithopter](docs/sirocco.jpg) |
 
+![A fulgur dredge at work](docs/dredge.jpg)
+
 | Vael, the floating stone of Orrin | The F-22A with its afterburner |
 |---|---|
 | ![Vael above the sea](docs/vael.jpg) | ![The F-22A with its afterburner lit](docs/f22.jpg) |
@@ -44,7 +46,9 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 
 - **Tevaar:** a 16 km desert that repeats without an edge, with dunes, mesas, canyons, salt pans, glass groves and four wind-tower towns.
 - **Meridane:** a walled city that you can fly through and land in.
-- **Dredges:** two giant mining machines that move across the sand.
+- **Dredges:** two mining machines, 120 m long, on eight crawlers. They dig fulgur (glass that lightning makes in the sand), wash it, fill their bins and leave a trench, tracks and waste ridges. A lift frame with six rotors carries a full dredge to new ground.
+- **Day and night:** the sun moves all the time. One day takes 48 minutes; you can change this in the menu.
+- **Desert:** crescent, long, cross and star dunes, gravel plains, dry channels, mesas, arches and basalt.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
 - **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
 - **Aircraft:** the Sirocco, a heavy assault ornithopter with a hornet-like armoured body, six independent beating wings and four jointed legs; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
@@ -81,10 +85,11 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 
 | Key | Action |
 |---|---|
-| V / T / P | View / time of day / pause |
+| V / T / P | View / next time of day / pause |
 | C / M | Change aircraft / world |
 | J / K / L | Cannon / missile / next target |
 | X / N / B | Flares / chase drone / sandstorm (Tevaar only) |
+| Y / O | Near a dredge: stop or start it / call the lift frame |
 | Mouse | Drag to look, wheel to zoom |
 
 A gamepad or a joystick also works in principle, but neither is tested.
@@ -126,6 +131,7 @@ The flight assist climbs over high ground and the great wave, but it does not av
 | `src/main.js` | Start-up and main loop |
 | `src/core/` | Shared state, renderer, final image, sound |
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
+| `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground, lift frame |
 | `src/aircraft/` | The F-35B, the F-22A and the flight data |
 | `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |
 | `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco), weapons, input, cameras and instruments |

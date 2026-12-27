@@ -22,8 +22,8 @@ import {
   tv,
 } from '../core/util.js';
 import { I, S, ST, WIND, look, mouse, state } from '../core/state.js';
-import { CELL, H, N, SH, at, city, gAt, masts, slope, station, wet, wrap } from '../world/terrain.js';
-import { U, cam } from '../core/renderer.js';
+import { CELL, H, N, at, city, gAt, masts, slope, station, wet, wrap } from '../world/terrain.js';
+import { U, cam, shTex } from '../core/renderer.js';
 import { bigH } from '../world/waves.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { onStrip, strip } from '../world/runway.js';
@@ -42,6 +42,7 @@ import { jet4 } from '../aircraft/f22.js';
 import { Q, cock, dashT, dg } from '../aircraft/data.js';
 import { DN, SN, dA, dGeo, dMat, dP, dV, puff, sGeo, sMat, sO, sP } from '../effects/dust.js';
 import { WP, armsHud } from './weapons.js';
+import { rumble } from '../core/sound-dredge.js';
 import { placesHud } from '../world/dredge.js';
 import { Hh, hc } from '../core/post.js';
 import { G, VREF, kick, wash } from './flight.js';
@@ -83,7 +84,12 @@ export function pose(dt) {
   }
   const lit = state.sea
     ? 9
-    : S.p.y - SH[(Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))];
+    : S.p.y -
+      H[(Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))] -
+      shTex.image.data[
+        ((Math.round(S.p.z / CELL) & (N - 1)) * N + (Math.round(S.p.x / CELL) & (N - 1))) * 2 + 1
+      ] /
+        5;
   sunL.intensity = sunL.base * ss(-3, 2, lit) * (1 - 0.9 * ST.near);
   sunL.position.copy(S.p).addScaledVector(U.uSun.value, 45);
   sunL.target.position.copy(S.p);
@@ -314,6 +320,7 @@ export function camera(dt) {
           S.ab * 0.03 +
           S.stall * 0.12 +
           ST.near * 0.07 +
+          rumble() * 0.045 +
           (S.agl < 30 ? ss(40, 90, V / Q.vs) * 0.05 : 0);
   let fov = 62,
     near = 0.8;

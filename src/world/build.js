@@ -1,9 +1,11 @@
 /* Builds the world: terrain, sites and sun shadows */
-import { $, PI, abs, cos, floor, hypot, lerp, max, min, rnd, sin, sqrt, ss } from '../core/util.js';
+import { $, PI, abs, clamp, cos, floor, hypot, lerp, max, min, rnd, sin, sqrt, ss } from '../core/util.js';
 import { WIND } from '../core/state.js';
 import {
   CAST,
   CELL,
+  GD,
+  GN,
   H,
   N,
   P,
@@ -25,23 +27,28 @@ import {
   towns,
   wrap,
 } from './terrain.js';
-import { shTex } from '../core/renderer.js';
+import { U, shTex } from '../core/renderer.js';
 import { cityPlan } from './city-plan.js';
 
 export async function buildWorld() {
-  const o = [0, 0];
+  const o = [0, 0, 0, 0],
+    pan = new Uint8Array(N * N),
+    bas = new Uint8Array(N * N);
   for (let j = 0; j < N; j++) {
     for (let i = 0; i < N; i++) {
       height(i / N, j / N, o);
       const k = j * N + i;
       H[k] = o[0];
       ROCK[k] = o[1];
+      pan[k] = o[2] * 255;
+      bas[k] = o[3] * 255;
     }
     if (j % 64 == 0) {
       $('go').textContent = 'Building the desert ' + Math.round((j / N) * 90) + '%';
       await tick();
     }
   }
+  await settle();
   // Station on the calmest dry ground
   let best = 1e9;
   for (let n = 0; n < 4000; n++) {
@@ -135,7 +142,7 @@ export async function buildWorld() {
     });
     if (f) {
       fields.push(f);
-      flat(430, 760, f.x, f.z, f.y, 0.86);
+      flat(470, 800, f.x, f.z, f.y, 0.8);
     }
   }
   {
@@ -210,6 +217,7 @@ export async function buildWorld() {
         H[k] = lerp(T.y, H[k], ss(165, 360, hypot(a, b) * CELL));
       }
   }
+  slide(H, 1); // the levelled sites cut into dunes, so the sand slides once more
   for (let n = 0; n < 40000 && groves.length < 16; n++) {
     const x = rnd() * P,
       z = rnd() * P,
@@ -287,6 +295,7 @@ export async function buildWorld() {
       }
     }
   });
+  groundData(pan, bas);
   CAST.set(H);
   for (const b of plan) {
     const n = ((b.w * 0.72) / CELL) | 0;
@@ -316,7 +325,132 @@ export async function buildWorld() {
       }
   }
 }
+/* Sand drifts behind rock, then every sand slope slides back to its angle of rest (32 degrees) */
+const LEE = new Float32Array(N * N);
+async function settle() {
+  const W = hypot(WIND.x, WIND.z),
+    up = { x: -WIND.x / W, y: 0.2, z: -WIND.z / W },
+    a = new Float32Array(N * N),
+    b = new Float32Array(N * N),
+    c = new Float32Array(N * N);
+  for (let k = 0; k < N * N; k++) a[k] = ROCK[k] > 0.3 ? H[k] : -500;
+  for (const _ of sweep(a, b, up));
+  for (let k = 0; k < N * N; k++) {
+    LEE[k] = min(1, max(0, (b[k] - H[k]) / 45));
+    if (ROCK[k] < 0.02 && b[k] > H[k]) H[k] += min(26, (b[k] - H[k]) * 0.2);
+  }
+  await tick();
+  a.set(H);
+  b.set(H);
+  slide(a, 1);
+  await tick();
+  slide(b, -1);
+  await tick();
+  for (let k = 0; k < N * N; k++) if (ROCK[k] <= 0.02) H[k] = (a[k] + b[k]) / 2;
+}
+function slide(A, s) {
+  const lim = CELL * 0.605,
+    dia = lim * Math.SQRT2;
+  {
+    // s = 1: cut what is too high. s = -1: fill what is too low
+    for (const f of [1, -1])
+      for (let j0 = -40; j0 < N; j0++)
+        for (let i0 = -8; i0 < N; i0++) {
+          const j = f * j0,
+            i = f * i0,
+            k = (j & (N - 1)) * N + (i & (N - 1));
+          if (ROCK[k] > 0.02) continue;
+          const up = ((j - f) & (N - 1)) * N;
+          let v = A[k] * s;
+          for (const [q, l] of [
+            [(j & (N - 1)) * N + ((i - f) & (N - 1)), lim],
+            [up + (i & (N - 1)), lim],
+            [up + ((i - 1) & (N - 1)), dia],
+            [up + ((i + 1) & (N - 1)), dia],
+          ])
+            if (ROCK[q] <= 0.02 && A[q] * s + l < v) v = A[q] * s + l;
+          A[k] = v * s;
+        }
+  }
+}
+/* Bakes what the ground is made of. Fulgur lies in low, open sand, and most of it at the dredge fields */
+function groundData(pan, bas) {
+  for (let j = 0; j < GN; j++)
+    for (let i = 0; i < GN; i++) {
+      const u = i / GN,
+        v = j / GN,
+        k = j * 2 * N + i * 2,
+        o = (j * GN + i) * 4,
+        x = u * P,
+        z = v * P;
+      const n =
+        pn(u, v, 8, 70) * 0.9 + pn(u, v, 32, 71) * 0.5 + pn(u, v, 128, 72) * 0.34 + pn(u, v, 256, 73) * 0.2;
+      let e = 0;
+      for (const f of fields)
+        e = max(e, ss(560, 240, hypot(wrap(x - f.x), wrap(z - f.z)) + pn(u, v, 32, 74) * 150));
+      const sl =
+        hypot(
+          at(H, i * 2 + 2, j * 2) - at(H, i * 2 - 2, j * 2),
+          at(H, i * 2, j * 2 + 2) - at(H, i * 2, j * 2 - 2),
+        ) /
+        (4 * CELL);
+      GD[o] =
+        255 *
+        max(ss(0.3, 0.72, n) * 0.6, e * ss(-0.32, 0.38, n + 0.42 * e)) *
+        (1 - min(1, ROCK[k] * 5)) *
+        ss(0.34 + 0.2 * e, 0.12 + 0.2 * e, sl);
+      GD[o + 1] = pan[k] * (1 - e);
+      GD[o + 2] = bas[k];
+      GD[o + 3] = LEE[k] * 255;
+    }
+}
 export function sweepShadows(sun) {
+  for (const _ of sweep(CAST, SH, sun));
+  shadowData(shTex.image.data, 1);
+  shTex.needsUpdate = true;
+  U.uDm.value = 1;
+}
+/* old = 1: a jump in time. Else the last shadows stay in the red channel, and the new ones fade in */
+function shadowData(o, both, k0 = 0, k1 = N * N, old) {
+  for (let k = k0; k < k1; k++) {
+    const v = clamp((SH[k] - H[k]) * 5, 0, 255);
+    o[k * 2 + 1] = v;
+    o[k * 2] = both ? v : old[k * 2 + 1];
+  }
+}
+/* The same work in small slices, for a sun that moves all day */
+let job = null,
+  spare = null;
+export function shadowJob(sun) {
+  if (job || U.uDm.value < 1) return false;
+  spare = spare || new Uint8Array(N * N * 2);
+  const s = { x: sun.x, y: sun.y, z: sun.z };
+  job = (function* () {
+    yield* sweep(CAST, SH, s);
+    for (let j = 0; j < N; j += 32) {
+      shadowData(spare, 0, j * N, (j + 32) * N, shTex.image.data);
+      yield;
+    }
+  })();
+  return true;
+}
+export const shadowStop = () => (job = null);
+export function shadowTick(dt, ms) {
+  U.uDm.value = min(1, U.uDm.value + dt / 2);
+  if (!job) return;
+  const t = performance.now();
+  while (performance.now() - t < ms)
+    if (job.next().done) {
+      job = null;
+      const o = shTex.image.data;
+      shTex.image.data = spare;
+      spare = o;
+      shTex.needsUpdate = true;
+      U.uDm.value = 0;
+      return;
+    }
+}
+function* sweep(CAST, SH, sun) {
   // propagate shadow height away from the sun
   const sx = sun.x,
     sz = sun.z,
@@ -339,8 +473,6 @@ export function sweepShadows(sun) {
         k = I(a, b);
       SH[k] = max(CAST[k], s);
     }
+    if (n % 16 == 0) yield;
   }
-  const o = shTex.image.data;
-  for (let k = 0; k < N * N; k++) o[k] = min(255, (SH[k] - H[k]) * 5);
-  shTex.needsUpdate = true;
 }

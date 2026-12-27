@@ -94,7 +94,7 @@ export function makeWings(AC, noise, out) {
   let last = [0, 0];
   return (on, dist) => {
     const t = AC.currentTime,
-      s = (p, v, k = 0.06) => p.setTargetAtTime(v, t, k),
+      s = (p, v, k = 0.06) => isFinite(v) && p.setTargetAtTime(v, t, k),
       f = O.f,
       load = clamp(O.load, 0, 1.4),
       amp = clamp(S.amp, 0, 1.4),
