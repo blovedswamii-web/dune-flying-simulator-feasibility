@@ -52,11 +52,12 @@ import { vortexTick } from './effects/vortex.js';
 import { setMap, worlds } from './game/maps.js';
 import { buildTerrain, rings } from './world/ground.js';
 import { craft } from './aircraft/parts.js';
-import { blades, wingState } from './aircraft/blades.js';
+import { blades, wingState } from './aircraft/sirocco/wings.js';
+import { O, TU } from './aircraft/sirocco/tuning.js';
 import { jet, noz } from './aircraft/f35.js';
 import { KIND, Q, kind, setKind } from './aircraft/data.js';
 import { flareTick, popFlares } from './effects/flares.js';
-import { mix } from './core/sound.js';
+import { mix, tap } from './core/sound.js';
 import { callBandit, WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
 import { crests, devils, sandTick } from './effects/sand.js';
 import { dredgeTick, dredges } from './world/dredge.js';
@@ -64,7 +65,8 @@ import { buildObjects } from './world/objects.js';
 import { setTime, tod } from './world/time.js';
 import { Hh, W, renderFrame, resize } from './core/post.js';
 import { callStorm, stormTick, toggleStorm } from './world/storm.js';
-import { landMode, spawn, step, toggleGlide } from './game/flight.js';
+import { landMode, parkCold, spawn, step } from './game/flight.js';
+import { resetOrni, toggleGear, toggleHover, toggleWingLock } from './game/ornithopter.js';
 import { go, pause } from './game/session.js';
 import { input, nextTime, nextView } from './game/input.js';
 import { camera, drawHud, pose } from './game/view.js';
@@ -104,14 +106,13 @@ function advance(dt) {
       }
     }
   } else {
-    S.hz = 5.2;
-    S.phase = (S.phase || 0) + dt * 2 * PI * S.hz;
-    S.amp = Q.jet ? 0 : 0.8;
+    // behind the menu it hovers and beats slowly
+    if (Q.heli) O.phase += dt * 2 * PI * 3.2;
     S.hov = 0.75;
     S.ias = 60;
     S.eff = S.pow;
     I.fold = 0;
-    S.tuck = S.jt = S.gld = 0;
+    S.tuck = S.jt = 0;
   }
   pose(dt);
   camera(dt);
@@ -238,7 +239,14 @@ async function boot(d) {
     blades,
     wingState,
     callBandit,
-    toggleGlide,
+    toggleGlide: toggleWingLock,
+    toggleHover,
+    tap,
+    toggleGear,
+    resetOrni,
+    parkCold,
+    O,
+    TU,
     ST,
     callStorm,
     toggleStorm,

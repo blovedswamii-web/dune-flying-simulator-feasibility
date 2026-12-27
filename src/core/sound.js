@@ -1,7 +1,8 @@
 /* Sound, made in the browser */
 import { $, abs, clamp, max, min, sin, ss } from './util.js';
 import { S, ST, state } from './state.js';
-import { U } from './renderer.js';
+import { U, cam } from './renderer.js';
+import { makeWings } from './sound-wings.js';
 import { stormEdge } from '../world/landing.js';
 import { bigU } from '../world/waves.js';
 import { ARMS, Q, kind } from '../aircraft/data.js';
@@ -22,6 +23,13 @@ export function noiseHit(f, g, len, delay = 0) {
   n.start(t, Math.random());
   n.stop(t + len);
 }
+/* For the checks: listen to the finished mix */
+export const tap = () => {
+  const a = AC.createAnalyser();
+  a.fftSize = 32768;
+  au.out.connect(a);
+  return { AC, a };
+};
 export function gunSound(on) {
   if (!au) return;
   if (!au.gun) {
@@ -111,22 +119,11 @@ export function sound() {
       fan: os('sine', 300),
       out,
       noise: n,
+      wings: makeWings(AC, n, out),
       roar: nz('lowpass', 420, 0.6),
       hiss: nz('highpass', 2600, 0.4),
       wind: nz('bandpass', 500, 0.5),
-      thr: (() => {
-        const t = nz('lowpass', 210, 1.4),
-          o = AC.createOscillator(),
-          d = AC.createGain();
-        o.type = 'triangle';
-        o.frequency.value = 12;
-        d.gain.value = 0;
-        o.connect(d).connect(t.g.gain);
-        o.start();
-        return { o, d, g: t.g, b: t.b };
-      })(),
       beat: nz('lowpass', 150, 1.2),
-      swish: nz('bandpass', 900, 0.8),
       tur: os('triangle', 160),
       tu2: os('sine', 610),
     };
@@ -139,8 +136,7 @@ export function mix() {
   const t = AC.currentTime,
     s = (p, v) => p.setTargetAtTime(v, t, 0.05),
     on = state.playing && $('snd').checked ? 1 : 0,
-    V = S.ias,
-    b = max(0, sin(S.phase || 0));
+    V = S.ias;
   s(au.out.gain, 0.55 * on);
   s(au.wind.b.frequency, 250 + min(V, 160) * 9);
   const q = max(
@@ -150,23 +146,45 @@ export function mix() {
   );
   s(au.roar.g.gain, q * (0.75 + 0.25 * sin(U.uTime.value * 1.3)));
   s(au.hiss.g.gain, ST.near * 0.11);
-  s(au.wind.g.gain, clamp(V / 120 / Q.vs) ** 1.6 * 0.5);
-  const m = S.amp,
-    j = Q.jet ? 1 : 0;
-  s(au.beat.g.gain, j * (S.ab * 1.3 + S.eff * 0.35) + (S.jt || 0) * 0.8);
-  s(au.swish.g.gain, 0);
-  s(au.jet.g.gain, j * (0.12 + S.eff * 0.55 + S.ab * 0.6) + (S.jt || 0) * 0.45);
+  // the wind is louder in a dive, and it is all that remains in a glide
+  s(
+    au.wind.g.gain,
+    clamp(V / 120 / Q.vs) ** 1.6 *
+      0.5 *
+      (1 + 0.9 * (S.tuck || 0) + 0.9 * (S.gld || 0)) *
+      (state.view == 1 ? 0.6 : 1),
+  );
+  const j = Q.jet ? 1 : 0;
+  au.wings(j ? 0 : on, cam.position.distanceTo(S.p));
+  s(au.beat.g.gain, j * (S.ab * 1.3 + S.eff * 0.35));
+  s(au.jet.g.gain, j * (0.12 + S.eff * 0.55 + S.ab * 0.6));
   s(au.jet.b.frequency, 260 + S.eff * 700);
   s(au.fan.o.frequency, 300 + S.hm * 1500 * (0.6 + 0.4 * min(S.eff, 1)));
   s(au.fan.g.gain, j * S.hm * 0.035);
-  s(au.thr.o.frequency, max(1, S.hz * 2));
-  s(au.thr.d.gain, m * 0.75 * (1 - (S.gld || 0)));
-  s(au.thr.g.gain, m * 0.75);
-  s(au.thr.b.frequency, 130 + (S.eff || 0) * 170);
   s(au.tur.o.frequency, 95 + (S.eff || 0) * 120);
-  s(au.tur.g.gain, 0.02 + (S.eff || 0) * 0.035);
+  s(au.tur.g.gain, j * 0.02 + j * (S.eff || 0) * 0.035);
   s(au.tu2.o.frequency, 420 + (S.eff || 0) * 520);
-  s(au.tu2.g.gain, (S.eff || 0) * 0.008);
+  s(au.tu2.g.gain, j * (S.eff || 0) * 0.008);
+}
+/* A motor that runs up: start-up, landing gear, wing locks */
+export function whine(len) {
+  if (!au || !$('snd').checked) return;
+  const o = AC.createOscillator(),
+    f = AC.createBiquadFilter(),
+    g = AC.createGain(),
+    t = AC.currentTime;
+  o.type = 'sawtooth';
+  o.frequency.setValueAtTime(70, t);
+  o.frequency.exponentialRampToValueAtTime(410, t + len * 0.7);
+  o.frequency.exponentialRampToValueAtTime(240, t + len);
+  f.type = 'bandpass';
+  f.frequency.value = 900;
+  g.gain.setValueAtTime(0.001, t);
+  g.gain.linearRampToValueAtTime(0.09, t + len * 0.3);
+  g.gain.exponentialRampToValueAtTime(0.001, t + len);
+  o.connect(f).connect(g).connect(au.out);
+  o.start(t);
+  o.stop(t + len);
 }
 export function thump(v) {
   if (!au || !$('snd').checked) return;

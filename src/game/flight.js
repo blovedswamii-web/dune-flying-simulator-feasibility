@@ -49,6 +49,7 @@ import { DN, dP, puff } from '../effects/dust.js';
 import { FN, fP } from '../effects/flares.js';
 import { ping, thump } from '../core/sound.js';
 import { shiftWorld } from '../effects/sand.js';
+import { landHeli, resetOrni, stepOrni } from './ornithopter.js';
 
 /* Dry ground, brine, or Orrin's shallow sea, which is deep only under the great wave */
 const isWet = (x, z) => (state.sea ? bigH(x, z) > 3 : brine(x, z));
@@ -76,8 +77,24 @@ export function spawn() {
   S.glide = false;
   S.out = S.mode = S.hm = S.th = 0;
   S.effC = S.pow;
+  if (Q.heli) resetOrni();
+}
+/* The Sirocco on the ground, with its systems off */
+export function parkCold() {
+  const e = state.sea ? strip() : station;
+  S.p.set(e.x, pad(e.x, e.z) + Q.foot, e.z);
+  if (state.sea) S.p.y = e.y + Q.foot;
+  S.q.setFromEuler(eul.set(0, state.sea ? Math.atan2(-e.dx, -e.dz) : 2.2, 0));
+  S.v.set(0, 0, 0);
+  S.w.set(0, 0, 0);
+  resetOrni(true);
+  S.landed = true;
+  S.agl = 0;
+  S.pow = 0;
+  cp.copy(S.p);
 }
 export const landMode = () => {
+  if (Q.heli) return landHeli();
   if (Q.ctol) {
     if (S.landed) return say('Hold ↑ for a runway take-off');
     S.mode = S.mode ? 0 : 1;
@@ -116,6 +133,12 @@ export function step(dt, I) {
     wind.y += 13 * (A / 450) * ss(1000, 250, u) * ss(-120, 80, u) * ss(A + 420, A * 0.6, S.p.y);
   }
   if (S.landed) wind.set(0, 0, 0);
+  if (Q.heli) stepOrni(dt, I, { wind, tb, sn, T }, crash, kick);
+  else stepJet(dt, I, { wind, tb, sn, T, sx, sz });
+  if (!S.dead) obstacles();
+}
+/* Jets: lift, drag and thrust, with a flight computer */
+function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
   const air = S.v.clone().sub(wind),
     V = air.length();
   qi.copy(S.q).invert();
@@ -222,12 +245,7 @@ export function step(dt, I) {
           ? lerp(clamp(S.pow + climb * 1.5, 0, 1.53), 1.53, I.boost) // boost lights the afterburner from any power
           : clamp(S.pow + climb * 1.5 + I.boost * 0.4, 0, 1.25)) *
     (1 - 0.14 * sn);
-  if (!Q.heli || S.mode)
-    S.effC = lerp(
-      S.effC,
-      rec && A ? max(pw, 1.53) : pw,
-      1 - exp(-dt * Q.spool * (Q.jet && I.boost ? 1.8 : 1)),
-    );
+  S.effC = lerp(S.effC, rec && A ? max(pw, 1.53) : pw, 1 - exp(-dt * Q.spool * (Q.jet && I.boost ? 1.8 : 1)));
   S.eff = lerp(S.effC, S.th / Q.low, hm);
   S.ab = Q.jet ? ss(1.02, 1.45, S.effC) * (1 - hm) : 0;
   // air forces
@@ -239,6 +257,7 @@ export function step(dt, I) {
           max(0.35, 1 - (abs(al) - st) * (Q.jet ? 0.6 : 2.2)) *
           (Q.jet ? ss(1.65, 0.95, abs(al)) : 1);
   // the jets stay under control past the stall: only buffet
+  S.flare = S.jt = S.gld = 0;
   S.stall = Q.jet
     ? 0.4 * ss(0.26, 0.6, abs(al)) * ss(40, 90, V) * (1 - hm)
     : ss(st - 0.04, st + 0.04, abs(al)) * ss(10, 22, V) * (1 - hm);
@@ -270,10 +289,9 @@ export function step(dt, I) {
     rt = V3(1, 0, 0).applyQuaternion(S.q),
     up = V3(0, 1, 0).applyQuaternion(S.q),
     fw = V3(0, 0, -1).applyQuaternion(S.q);
-  if (!Q.heli)
-    F.addScaledVector(V3().crossVectors(rt, ad).normalize(), L)
-      .addScaledVector(ad, -drag)
-      .addScaledVector(rt, -qd * be * 0.75 * fast);
+  F.addScaledVector(V3().crossVectors(rt, ad).normalize(), L)
+    .addScaledVector(ad, -drag)
+    .addScaledVector(rt, -qd * be * 0.75 * fast);
   // wingbeat thrust turns from lift at low speed to push at high speed; a jet always pushes along its nose in cruise
   S.phase =
     (S.phase || 0) +
@@ -290,113 +308,13 @@ export function step(dt, I) {
     lean = !Q.jet && A ? 1 / clamp(up.y, 0.8, 1) : 1,
     Tm = S.effC * thr * lerp(Q.low * lean, Q.fast, fast) * (1 - tk) * (1 - hm),
     pulse = Q.jet ? 1 : 1 + 0.08 * cos(2 * S.phase) * S.amp; // a stroke lifts twice per beat
-  if (!Q.heli) F.addScaledVector(fw, Tm * cos(ang) * pulse).addScaledVector(up, Tm * sin(ang) * pulse);
+  F.addScaledVector(fw, Tm * cos(ang) * pulse).addScaledVector(up, Tm * sin(ang) * pulse);
   eul.setFromQuaternion(S.q);
   const bank = eul.z,
     pit = eul.x,
     yaw = eul.y,
     ga = Math.asin(clamp(S.v.y / max(S.v.length(), 1), -1, 1));
   S.bankC = bank;
-  /* The Sirocco in the air: a helicopter. The blades push along the body's own up direction,
-     so it must lean to move: nose down to go, nose up to stop, bank to slide or turn. */
-  let ha = null;
-  const canGlide = Q.heli && !S.mode && !S.landed;
-  if (S.glide && (!canGlide || I.boost > 0.3 || S.col > 0 || V < 21)) {
-    S.glide = false;
-    S.hs = S.hy = null;
-    if (canGlide) say('Wings beat again');
-  }
-  S.gld = lerp(S.gld || 0, S.glide ? 1 : 0, 1 - exp(-dt * 4));
-  if (!Q.heli) S.jt = 0;
-  if (Q.heli) {
-    const sy = sin(yaw),
-      cy = cos(yaw),
-      vf = -S.v.x * sy - S.v.z * cy, // forward and sideways speed over the ground
-      vr = S.v.x * cy - S.v.z * sy,
-      af0 = -air.x * sy - air.z * cy,
-      free = 1 - hm,
-      col = S.col || 0,
-      W = MASS * free;
-    if (S.hs === null || S.hs === undefined || abs(S.hs - vf) > 30) S.hs = vf;
-    if (S.hy === null || S.hy === undefined || abs(S.hy - S.p.y) > 18) S.hy = S.p.y;
-    if (S.out > 0) {
-      S.out -= dt;
-      S.hs = max(S.hs, 52);
-      S.hy = S.p.y;
-      if (abs(I.pitch) > 0.05 || col || S.mode) S.out = 0;
-    }
-    // stick: attitude. Hands off: it leans as much as it must to keep the speed
-    let pT;
-    const top = lerp(0.6, 0.42, I.boost); // the jet does the work: less lean
-    if (S.glide && tk < 0.3) {
-      // wings locked: nose down for speed, nose up to stretch the flight
-      pT = I.pitch * 0.42 - 0.1;
-      S.hs = null;
-    } else if (tk > 0.3) {
-      pT = -0.98 + I.pitch * 0.45;
-      S.hs = null;
-      S.hy = null;
-    } else if (abs(I.pitch) > 0.05) {
-      pT = I.pitch > 0 ? I.pitch * 0.62 : I.pitch * top;
-      if (vf < -11 && pT > 0) pT = -0.06;
-      S.hs = abs(vf) < 5 ? 0 : vf;
-    } else {
-      const need = clamp((S.hs - vf) * 0.55 + 6.2e-4 * af0 * abs(af0), -5, 5.6);
-      pT = -Math.atan(need / G);
-      // on the jet it flies almost level, and afterwards it settles at a speed that the wings can hold
-      if (I.boost > 0.3) S.hs = min(vf, 72);
-      pT = lerp(pT, -0.09, ss(0, 0.5, S.jt || 0));
-    }
-    // collective: climb and descent. It keeps the height when you let go, and climbs over high ground
-    const esc = A ? clamp(Math.tan(clamp(S.tfa, 0, 1.2)) * max(vf, 0), 0, 16) : 0;
-    let vt =
-      col > 0
-        ? 13 * col
-        : col < 0
-          ? max(15 * col, -(1 + 0.28 * max(S.agl, 0)))
-          : clamp((S.hy - S.p.y) * 0.6, -4, 4);
-    if (S.glide) {
-      vt = clamp(Math.tan(pit) * vf, -30, 12);
-      S.hy = S.p.y;
-    }
-    if (S.out > 0) vt = max(vt, 5);
-    if (esc > 0.3 && tk < 0.3) {
-      vt = max(vt, esc + 1.5);
-      if (esc > 13 && vf > 26) pT = max(pT, 0.3); // too steep for this speed: slow down
-    }
-    if (col || esc > 0.3) S.hy = S.p.y + S.v.y * 0.65;
-    const az = clamp((vt - S.v.y) * 1.5, -7, S.v.y < -18 ? 24 : 7);
-    let T = A ? (MASS * (G + az)) / max(up.y, 0.42) : S.pow * 2.3 * MASS * G;
-    T = clamp(T, 0, (S.v.y < -14 ? 3.4 : 2.3) * MASS * G * (1 - 0.14 * sn)) * (1 - tk) ** 2;
-    if (S.landed && S.mode == 0) T = 0;
-    if (!S.mode) S.th = lerp(S.th, T, 1 - exp(-dt * 7)); // landing mode sets its own thrust
-    if (hm < 0.02 || S.mode != 1) S.effC = lerp(S.effC, S.th / (2.3 * MASS * G), 1 - exp(-dt * 5));
-    F.addScaledVector(up, S.th * free * (1 + (pulse - 1) * (1 - S.gld)));
-    // jet boost: pushes along the nose, and cuts out when the ground rises too steeply
-    S.jt = lerp(
-      S.jt || 0,
-      I.boost * (1 - tk) * free * ss(14, 8, esc) * (S.landed ? 0 : 1),
-      1 - exp(-dt * 2.6),
-    );
-    F.addScaledVector(fw, S.jt * 12 * W);
-    // the blades' own drag, much less when they are folded back
-    F.addScaledVector(air, -W * (lerp(6.2e-4, 1.5e-4, max(tk, S.gld * 0.8)) * V + 0.02 * (1 - 0.6 * S.gld)));
-    const rv = 0.32 + 0.9 * fast; // it slides sideways at low speed and tracks its nose at high speed
-    F.x -= cy * vr * rv * W;
-    F.z += sy * vr * rv * W;
-    if (tk > 0.02) F.addScaledVector(V3().copy(fw).multiplyScalar(S.v.length()).sub(S.v), W * tk * 0.9);
-    // wings spread wide: braking, or the pull-out of a dive
-    const slowing = ss(0.12, 0.4, pit) * ss(5, 16, vf),
-      catching = ss(-10, -28, S.v.y) * (1 - tk);
-    S.flare = lerp(
-      S.flare || 0,
-      max(slowing, catching) * (1 - tk) * (S.mode == 1 ? max(free, 0.6) : 1),
-      1 - exp(-dt * 6),
-    );
-    if (S.flare > 0.02) F.addScaledVector(air, (-W * 0.16 * S.flare * min(V, 40)) / max(V, 1));
-    const bT = -I.roll * lerp(0.36, 0.95, ss(8, 30, V)) * (1 - 0.4 * tk);
-    ha = { pT, bT, slip: clamp(vr / max(V, 16), -0.6, 0.6) };
-  } else S.flare = 0;
   // landing mode: hold speed over the ground and rate of descent, as a helicopter pilot does with stick and collective
   let hx = 0,
     hy = 0,
@@ -425,10 +343,7 @@ export function step(dt, I) {
     S.ar = lerp(S.ar, clamp((tr - vr) * 0.8, -3, 3), kk);
     const az = clamp((vt - S.v.y) * 1.6, -3, 2.6),
       ge = 1 + 0.16 * exp(-max(S.agl, 0) / 5),
-      need =
-        S.landed && vt <= 0
-          ? 0
-          : max(0, MASS * (G + az) - F.y + (Q.heli ? S.th * (1 - hm) * up.y : 0)) / max(up.y, 0.7);
+      need = S.landed && vt <= 0 ? 0 : max(0, MASS * (G + az) - F.y + 0) / max(up.y, 0.7);
     S.th = lerp(
       S.th,
       min(need, Q.low * ge * (1 - 0.14 * sn)),
@@ -452,7 +367,7 @@ export function step(dt, I) {
     hz = clamp((bT - bank) * 3, -1.2, 1.2);
     hy = -I.yaw * Q.yr * (S.landed ? 0 : 1);
   } else {
-    if (!Q.heli) S.th = S.effC * Q.fast * 0.6;
+    S.th = S.effC * Q.fast * 0.6;
     S.af = S.ar = 0;
   }
   F.y -= MASS * G;
@@ -490,27 +405,7 @@ export function step(dt, I) {
   }
   wp *= soft;
   wr *= 0.4 + 0.6 * soft;
-  if (ha) {
-    S.hold = null;
-    S.stall = 0;
-    // a rotorcraft answers the stick softly, then settles on the angle you ask for
-    const pr = clamp((ha.pT - pit) * 2.7, -1.15, 1.5),
-      level = tv.set(cos(yaw), 0, -sin(yaw)).applyQuaternion(qi); // pitch about the level axis, so a bank does not turn the nose
-    wp = pr * level.x;
-    const wyp = pr * level.y;
-    wr = clamp((ha.bT - bank) * 2.9, -1.7, 1.7);
-    wy = wyp - I.yaw * lerp(1.45, 0.45, fast);
-    if (cos(bank) > 0.05) {
-      const r = ((G * Math.tan(clamp(bank, -1.1, 1.1))) / max(V, 16)) * ss(9, 26, V) - ha.slip * 1.2 * fast,
-        u = V3(0, 1, 0).applyQuaternion(qi);
-      wp += r * u.x;
-      wy += r * u.y;
-    }
-    if (!S.landed && !calm) {
-      wp += 0.018 * sin(T * 1.7) * (1 - fast);
-      wr += 0.028 * sin(T * 1.3 + 1) * (1 - fast);
-    }
-  } else if (A) {
+  if (A) {
     // fly-by-wire: the jets hold the bank where the pilot leaves it, and settle only when almost level
     if (abs(I.roll) < 0.05)
       wr -= bank * lerp(1.6, Q.lev, fast) * (abs(bank) < (Q.jet && !S.mode ? 0.12 : 1.9) ? 1 : 0);
@@ -671,6 +566,9 @@ export function step(dt, I) {
       S.v.z = lerp(S.v.z, f.z * s, g);
     }
   } else if (S.agl > 0.6) S.landed = false;
+}
+/* Buildings, rocks and masts, for every aircraft */
+function obstacles() {
   if (state.sea && !S.landed) {
     const hit = hitCarrier(S.p.x, S.p.y, S.p.z);
     if (hit) return crash(hit);
@@ -779,16 +677,4 @@ function crash(t) {
   $('fade').style.opacity = 1;
   S.v.set(0, 0, 0);
   S.mode = S.hm = 0;
-}
-export function toggleGlide() {
-  if (!Q.heli) return say('Only the Sirocco glides with locked wings');
-  if (S.glide) {
-    S.glide = false;
-    S.hs = S.hy = null;
-    return say('Wings beat again');
-  }
-  if (S.landed || S.mode) return say('Fly first, then glide');
-  if (S.ias < 28) return say('Too slow to glide. Reach 100 km/h first');
-  S.glide = true;
-  say('Gliding, wings locked. Push H or ↑ to beat again');
 }

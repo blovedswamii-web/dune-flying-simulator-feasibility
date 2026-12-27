@@ -36,7 +36,7 @@ export const S = {
   safe: null,
 };
 S.tuck = 0;
-S.jt = S.gld = 0; // Sirocco: jet boost, glide
+S.jt = S.gld = 0; // Sirocco: boosters, glide
 S.glide = false;
 S.ctl = V3();
 S.hz = 0;
@@ -57,7 +57,8 @@ Object.assign(S, {
 }); // mode 0 = cruise, 1 = landing (hover) mode, 2 = leaving it
 export const ST = { x: 0, z: 0, r: 2600, i: 0, on: false, left: 25, near: 0, fl: 0, flT: 6, warn: false };
 export const K = {},
-  I = { pitch: 0, roll: 0, yaw: 0, boost: 0, fold: 0 },
+  I = { pitch: 0, roll: 0, yaw: 0, boost: 0, fold: 0, mx: 0, my: 0 }, // mx, my: mouse or joystick attitude
+  mouse = { x: 0, y: 0, live: false },
   look = { x: 0, y: 0, on: false, t: 0 },
   tch = { x: 0, y: 0, t: 0 };
 S.sweep = 0;

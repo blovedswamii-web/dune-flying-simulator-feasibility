@@ -5,7 +5,7 @@
     <title>Saltwind flight simulator</title>
     <meta
       name="claude:search"
-      content="Saltwind is a 3D flight simulator game with a cannon, guided missiles and practice targets. The player flies the Sirocco, an armoured gunship with eight jointed, beating wings, or an F-35B jet with a lift fan. Both hover and land vertically like a helicopter, over an original desert planet of apricot dunes, dark mesas, canyons and white salt pans under a ringed planet, with a round walled city to fly through and land in, and giant mining dredges. Keyboard, mouse, gamepad and touch controls, three camera views, four times of day, moving sandstorms with lightning, and eight weather masts to find."
+      content="Saltwind is a 3D flight simulator game with a cannon, guided missiles and practice targets. The player flies the Sirocco, a heavy assault ornithopter with six independent beating wings, or an F-35B jet with a lift fan. Both hover and land vertically, over an original desert planet of apricot dunes, dark mesas, canyons and white salt pans under a ringed planet, with a round walled city to fly through and land in, and giant mining dredges. Keyboard, mouse, gamepad and touch controls, three camera views, four times of day, moving sandstorms with lightning, and eight weather masts to find."
     />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link
@@ -17,6 +17,7 @@
   <body>
     <canvas id="gl"></canvas><canvas id="hud"></canvas>
     <div id="grey"></div>
+    <div id="dustveil"></div>
     <div id="fade"></div>
     <div id="fps"></div>
     <div class="read" id="left" hidden>
@@ -35,63 +36,18 @@
     <div id="touch" hidden>
       <div id="stick"><i></i></div>
       <div id="pow"><i></i></div>
-      <button id="fold">Fold wings</button><button id="tgun" class="arm">Cannon</button
+      <button id="fold">Glide</button><button id="tgun" class="arm">Cannon</button
       ><button id="tmis" class="arm">Missile</button>
     </div>
     <div id="menu">
       <div>
         <h1>Saltwind</h1>
         <p>
-          Choose the Sirocco, an armoured gunship with eight jointed, beating wings, an F-35B, or an F-22A. Over the
-          desert of Tevaar, fly through the city of Meridane, visit the giant dredges, find the eight weather
-          masts, or just fly. Orrin is one shallow sea. You can land on the water, but every few minutes a
-          wave more than 400 m high crosses it. Vael, a huge natural stone, floats above it all, with a runway
-          in the valley across its top.
-        </p>
-        <dl>
-          <dt>W / S</dt>
-          <dd>Nose down / nose up</dd>
-          <dt>A / D</dt>
-          <dd>Bank left / right</dd>
-          <dt>Q / E</dt>
-          <dd>Yaw left / right</dd>
-          <dt>↑ / ↓</dt>
-          <dd>Wing power up / down</dd>
-          <dt>Space</dt>
-          <dd>Hold for jet boost or afterburner</dd>
-          <dt>H</dt>
-          <dd>Sirocco: lock the wings and glide</dd>
-          <dt>V, T, P</dt>
-          <dd>View, time of day, pause</dd>
-          <dt>G</dt>
-          <dd>Landing mode on / off</dd>
-          <dt>F</dt>
-          <dd>Sirocco: hold to close the blades and dive</dd>
-          <dt>F + S</dt>
-          <dd>Jets: hold for post-stall flight (cobra)</dd>
-          <dt>N</dt>
-          <dd>Call a chase drone behind you</dd>
-          <dt>C</dt>
-          <dd>Change aircraft</dd>
-          <dt>M</dt>
-          <dd>Change world</dd>
-          <dt>J</dt>
-          <dd>Hold to fire the cannon</dd>
-          <dt>K</dt>
-          <dd>Fire a missile at the locked target</dd>
-          <dt>L</dt>
-          <dd>Next target</dd>
-          <dt>X</dt>
-          <dd>Drop flares</dd>
-          <dt>B</dt>
-          <dd>Call or clear a sandstorm (desert)</dd>
-          <dt>Mouse</dt>
-          <dd>Drag to look around, wheel to zoom</dd>
-        </dl>
-        <p>
-          To land, push G. The aircraft slows to a hover. Move with W, A, S and D, then hold ↓ to descend. On
-          the ground, hold ↑ to lift off. Push G again to fly away. The F-22A cannot hover: push G, fly
-          through the squares to the runway, and hold ↑ for a take-off run.
+          Choose the Sirocco, a heavy assault ornithopter with six beating wings, an F-35B, or an F-22A. Over
+          the desert of Tevaar, fly through the city of Meridane, visit the giant dredges, find the eight
+          weather masts, or just fly. Orrin is one shallow sea. You can land on the water, but every few
+          minutes a wave more than 400 m high crosses it. Vael, a huge natural stone, floats above it all,
+          with a runway in the valley across its top.
         </p>
         <div class="row">
           <button id="go" disabled>Building the desert</button>
@@ -105,7 +61,7 @@
           <label
             >Aircraft
             <select id="air">
-              <option value="sirocco">Sirocco, fast and agile</option>
+              <option value="sirocco">Sirocco, assault ornithopter</option>
               <option value="f35">F-35B, jet with lift fan</option>
               <option value="f22">F-22A, runway fighter</option>
             </select></label
@@ -118,10 +74,65 @@
               <option value="2">Ultra</option>
             </select></label
           >
+          <label id="fromL"
+            >Sirocco start
+            <select id="from">
+              <option value="ground">On the pad, cold</option>
+              <option value="air">In flight</option>
+            </select></label
+          >
           <label><input type="checkbox" id="assist" checked />Flight assist</label>
+          <label><input type="checkbox" id="mouse" checked />Mouse steering (Sirocco)</label>
           <label><input type="checkbox" id="inv" />Invert pitch</label>
           <label><input type="checkbox" id="snd" checked />Sound</label>
         </div>
+        <h2>Sirocco</h2>
+        <dl>
+          <dt>W / S, A / D</dt>
+          <dd>Forward / backward, left / right</dd>
+          <dt>Space / Ctrl</dt>
+          <dd>Up / down (also ↑ / ↓). On the ground: start / shut down</dd>
+          <dt>Mouse</dt>
+          <dd>Pitch and roll. Move through the middle to take the stick</dd>
+          <dt>Q / E</dt>
+          <dd>Turn left / right</dd>
+          <dt>Shift</dt>
+          <dd>Hold for high power</dd>
+          <dt>H, F, G</dt>
+          <dd>Hover assistance, glide, landing gear</dd>
+          <dt>U</dt>
+          <dd>Tuning panel</dd>
+        </dl>
+        <h2>F-35B and F-22A</h2>
+        <dl>
+          <dt>W / S, A / D</dt>
+          <dd>Nose down / up, bank left / right</dd>
+          <dt>Q / E, ↑ / ↓</dt>
+          <dd>Yaw, power</dd>
+          <dt>Space</dt>
+          <dd>Hold for afterburner</dd>
+          <dt>G</dt>
+          <dd>Landing mode on / off</dd>
+          <dt>F + S</dt>
+          <dd>Hold for post-stall flight (cobra)</dd>
+        </dl>
+        <h2>All aircraft</h2>
+        <dl>
+          <dt>V, T, P</dt>
+          <dd>View, time of day, pause</dd>
+          <dt>C, M</dt>
+          <dd>Change aircraft, change world</dd>
+          <dt>J, K, L</dt>
+          <dd>Cannon, missile, next target</dd>
+          <dt>X, N, B</dt>
+          <dd>Flares, chase drone, sandstorm</dd>
+          <dt>Drag, wheel</dt>
+          <dd>Look around, zoom</dd>
+        </dl>
+        <p>
+          The F-35B lands with G and then ↓. The F-22A cannot hover: push G, fly through the squares to the
+          runway, and hold ↑ for a take-off run.
+        </p>
       </div>
     </div>
     <script>

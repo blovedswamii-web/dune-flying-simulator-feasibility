@@ -21,20 +21,26 @@ import {
   ss,
   tv,
 } from '../core/util.js';
-import { I, S, ST, WIND, look, state } from '../core/state.js';
+import { I, S, ST, WIND, look, mouse, state } from '../core/state.js';
 import { CELL, H, N, SH, at, city, gAt, masts, slope, station, wet, wrap } from '../world/terrain.js';
 import { U, cam } from '../core/renderer.js';
 import { bigH } from '../world/waves.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
-import { strip } from '../world/runway.js';
+import { onStrip, strip } from '../world/runway.js';
 import { rings } from '../world/ground.js';
 import { NAV, craft, pilots, sunL } from '../aircraft/parts.js';
-import { body2, canP, fins, legs2, setJet, tur } from '../aircraft/sirocco.js';
-import { poseBlades } from '../aircraft/blades.js';
+import { body2 } from '../aircraft/sirocco.js';
+import { fins, setBoost } from '../aircraft/sirocco/hull.js';
+import { cabin, canopy, lever, panel, pedals, stick } from '../aircraft/sirocco/cabin.js';
+import { poseGear } from '../aircraft/sirocco/gear.js';
+import { poseWings } from '../aircraft/sirocco/wings.js';
+import { O, TU } from '../aircraft/sirocco/tuning.js';
+import { drawPanel } from './instruments.js';
+import { tuningTick } from './tuning-panel.js';
 import { fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
 import { jet4 } from '../aircraft/f22.js';
-import { Q, cock, dashT, dg, sideC, sideT } from '../aircraft/data.js';
-import { DN, SN, dA, dGeo, dMat, dP, dV, sGeo, sMat, sO, sP } from '../effects/dust.js';
+import { Q, cock, dashT, dg } from '../aircraft/data.js';
+import { DN, SN, dA, dGeo, dMat, dP, dV, puff, sGeo, sMat, sO, sP } from '../effects/dust.js';
 import { WP, armsHud } from './weapons.js';
 import { placesHud } from '../world/dredge.js';
 import { Hh, hc } from '../core/post.js';
@@ -45,23 +51,24 @@ export function pose(dt) {
   craft.position.copy(S.p);
   craft.quaternion.copy(S.q);
   const V = S.ias;
-  S.sweep = lerp(S.sweep, max(ss(75, 125, V), S.tuck), 1 - exp(-dt * (1.5 + 3 * S.tuck)));
-  S.fold = lerp(S.fold, S.landed && S.eff < 0.08 && S.vc <= 0 ? 1 : 0, 1 - exp(-dt * 1.6));
-  S.gear = lerp(
-    S.gear,
-    S.landed || (S.mode == 1 && V < (Q.ctol ? 125 : 90)) || (S.agl < 45 && V < (Q.jet ? 95 : 40)) ? 1 : 0,
-    1 - exp(-dt * 2.2),
-  );
-  // legs: a damped spring takes the touchdown
-  S.cv += (-(S.cy + (S.landed ? 0.07 * (1 - min(S.eff * 1.6, 1)) : 0)) * 110 - S.cv * 9) * dt;
-  S.cy = clamp(S.cy + S.cv * dt, -0.42, 0.1);
-  Q.legs.forEach((l, i) => {
-    l.rotation.x = (1 - S.gear) * (i == 2 ? 1.45 : -1.45);
-    l.visible = S.gear > 0.04;
-    l.position.y = -0.45 - S.cy;
-  });
+  if (Q.heli) S.gear = clamp(S.gear + clamp((S.landed ? 1 : O.gearT) - S.gear, -dt / 1.6, dt / 1.6));
+  else {
+    S.gear = lerp(
+      S.gear,
+      S.landed || (S.mode == 1 && V < (Q.ctol ? 125 : 90)) || (S.agl < 45 && V < 95) ? 1 : 0,
+      1 - exp(-dt * 2.2),
+    );
+    // legs: a damped spring takes the touchdown
+    S.cv += (-(S.cy + (S.landed ? 0.07 * (1 - min(S.eff * 1.6, 1)) : 0)) * 110 - S.cv * 9) * dt;
+    S.cy = clamp(S.cy + S.cv * dt, -0.42, 0.1);
+    Q.legs.forEach((l, i) => {
+      l.rotation.x = (1 - S.gear) * (i == 2 ? 1.45 : -1.45);
+      l.visible = S.gear > 0.04;
+      l.position.y = -0.45 - S.cy;
+    });
+  }
   Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : poseSirocco(dt);
-  Q.body.position.y += S.cy;
+  if (Q.jet) Q.body.position.y += S.cy;
   for (const n of NAV) {
     const t = U.uTime.value % 1.4,
       k =
@@ -81,19 +88,22 @@ export function pose(dt) {
   sunL.position.copy(S.p).addScaledVector(U.uSun.value, 45);
   sunL.target.position.copy(S.p);
   if (!S.dead && state.playing && (state.sea || !wet(S.p.x, S.p.z))) {
-    const hm = S.hm * min(1, S.eff * 1.7);
-    if (S.agl < 32 && hm > 0.08) {
-      S.wd = (S.wd || 0) + (1 - S.agl / 32) ** 1.3 * hm * (onPad() ? 0.7 : 5.5) * dt * 60;
-      while (S.wd > 1) {
-        S.wd--;
-        wash(0.6 + 0.5 * hm);
+    if (Q.heli) downwash(dt);
+    else {
+      const hm = S.hm * min(1, S.eff * 1.7);
+      if (S.agl < 32 && hm > 0.08) {
+        S.wd = (S.wd || 0) + (1 - S.agl / 32) ** 1.3 * hm * (onPad() ? 0.7 : 5.5) * dt * 60;
+        while (S.wd > 1) {
+          S.wd--;
+          wash(0.6 + 0.5 * hm);
+        }
+      }
+      if (S.agl < 26 && hm < 0.5 && V > 25) {
+        const n = (1 - S.agl / 26) * V * 0.02;
+        for (let i = 0; i < n; i++) if (rnd() < 0.75) kick(1.6);
       }
     }
-    if (S.agl < 26 && hm < 0.5 && (S.amp > 0.15 || V > 25)) {
-      const n = (1 - S.agl / 26) * (S.amp * 2.4 + V * 0.02);
-      for (let i = 0; i < n; i++) if (rnd() < 0.75) kick(1.6);
-    }
-  }
+  } else S.haze = 0;
   for (let i = 0; i < DN; i++) {
     const v = dV[i];
     if (v[3] <= 0) {
@@ -107,10 +117,50 @@ export function pose(dt) {
     v[1] *= d;
     v[2] = v[2] * d + WIND.z * 3 * dt;
     for (let c = 0; c < 3; c++) dP[i * 3 + c] += v[c] * dt;
-    dA[i * 2] = 0.2 * ss(0, 0.12, t) * (1 - t);
+    dA[i * 2] = (Q.heli ? 0.3 : 0.2) * ss(0, 0.12, t) * (1 - t);
     dA[i * 2 + 1] = v[5] * (0.6 + 2.2 * t);
   }
   dGeo.attributes.position.needsUpdate = dGeo.attributes.aA.needsUpdate = true;
+}
+/* The beating wings push the air down and out: a ring of dust, loose grains, and a haze that builds up in a long hover */
+function downwash(dt) {
+  const k = clamp(O.n) * ss(34, 2, S.agl) ** 1.2 * (S.landed ? 0.75 : 1),
+    soft = onPad() || onStrip(S.p.x, S.p.z) ? 0.22 : 1;
+  S.haze = clamp((S.haze || 0) + ((k * soft * (state.sea ? 0 : 1) > 0.25 ? k * 0.16 : -0.22) - 0.02) * dt);
+  S.wd = (S.wd || 0) + k * soft * 7.5 * dt * 60;
+  const V = 1 + S.haze * 0.5;
+  while (S.wd > 1) {
+    S.wd--;
+    const a = rnd() * 6.283,
+      r = 4 + rnd() * 9 + S.agl * 0.22,
+      x = S.p.x + cos(a) * r,
+      z = S.p.z + sin(a) * r,
+      v = (8 + rnd() * 13) * (0.5 + 0.6 * k),
+      sw = 0.35; // the ring also turns a little
+    if (rnd() < 0.3)
+      puff(
+        x,
+        pad(x, z) + 0.15,
+        z,
+        cos(a) * v * 1.5,
+        1 + rnd() * 3.5,
+        sin(a) * v * 1.5,
+        0.5 + rnd() * 0.7,
+        0.22 + rnd() * 0.35,
+      ); // grains
+    else
+      puff(
+        x,
+        pad(x, z) + 0.5,
+        z,
+        (cos(a) - sin(a) * sw) * v,
+        0.6 + rnd() * 3.4 * k,
+        (sin(a) + cos(a) * sw) * v,
+        (1.8 + rnd() * 2.4) * V,
+        (3 + rnd() * 5) * V,
+      );
+  }
+  if (S.agl < 26 && S.ias > 25 && rnd() < dt * S.ias * 0.7) kick(1.6);
 }
 let js = { p: 0, r: 0, y: 0 };
 function poseF22(dt) {
@@ -201,33 +251,52 @@ function poseJet(dt) {
   jet.vap.forEach((p, i) => (p.material.opacity = m * (0.8 + 0.2 * sin(U.uTime.value * 23 + i))));
   Q.body.position.y = 0;
 }
+/* Animation of the Sirocco. The wings read the commands that the physics worked out */
 function poseSirocco(dt) {
-  poseBlades(dt);
-  setJet(S.jt || 0, S.eff);
-  // on uneven ground each leg reaches for the surface below its foot
-  legs2.forEach((l) => {
-    let d = 0;
-    if (S.landed && state.playing) {
-      const f = tv.set(l.foot.x, -Q.foot, l.foot.z).applyQuaternion(S.q);
-      d = clamp(pad(S.p.x + f.x, S.p.z + f.z) - (S.p.y + f.y), -0.4, 0.4);
-    }
-    l.reach = lerp(l.reach || 0, d, 1 - exp(-dt * 6));
-    l.position.y += l.reach;
-  });
+  if (!state.playing) {
+    // behind the menu
+    Object.assign(O, { f: 3.2, A: 0.42, n: 1, fast: 0.15, inc: 0.12, boot: 1 });
+    S.fold = 0;
+    S.gear = 1;
+    S.g = 1;
+  }
+  poseWings(dt);
+  poseGear(ss(0, 1, S.gear), Q.foot, dt);
+  setBoost(S.jt || 0, O.load);
   fins.forEach((g, i) =>
-    g.quaternion.setFromAxisAngle(g.ax, clamp(-I.yaw * 0.45 + (i ? 1 : -1) * I.pitch * 0.3, -0.5, 0.5)),
+    g.quaternion.setFromAxisAngle(g.ax, clamp((i ? 1 : -1) * O.ang[2] * 0.9 - O.ang[1] * 0.7, -0.45, 0.45)),
   );
-  body2.position.y = 0.008 * cos(2 * (S.phase || 0)) * S.amp;
-  canP.rotation.x +=
-    ((S.landed && state.playing && state.view != 1 ? 0.62 : 0) - canP.rotation.x) * (1 - exp(-dt * 1.6));
-  tur.rotation.y = state.playing ? look.x : 0.5 * sin(U.uTime.value * 0.4);
+  const T = U.uTime.value,
+    k = 1 - exp(-dt * 9),
+    out = O.f / TU.hz,
+    // the frame trembles with the beat, more when the wings work hard
+    vb = calm ? 0 : clamp(S.amp, 0, 1.4) * (0.35 + 0.65 * ss(0.4, 1.05, O.load)) * min(1, out);
+  O.vib = vb;
+  body2.position.y = 0.012 * cos(2 * O.phase) * vb;
+  body2.rotation.x = 0.0016 * sin(2 * O.phase + 1) * vb;
+  panel.position.y = 0.08 + (0.0012 * sin(T * 151) + 0.0016 * cos(2 * O.phase)) * vb;
+  panel.position.x = 0.0008 * sin(T * 173) * vb;
+  cabin.position.x = 0.0008 * sin(T * 129) * vb;
+  const o = state.playing && O.sys == 0 && S.landed && state.view != 1 ? 0.95 : 0;
+  canopy.rotation.x = lerp(canopy.rotation.x, o, 1 - exp(-dt * 1.3));
+  // stick, power lever and pedals follow the pilot
+  stick.rotation.x = lerp(stick.rotation.x, clamp(I.pitch + I.my, -1, 1) * 0.32, k);
+  stick.rotation.z = lerp(stick.rotation.z, -clamp(I.roll + I.mx, -1, 1) * 0.32, k);
+  lever.rotation.x = lerp(lever.rotation.x, 0.1 + 0.55 * clamp(O.load) + 0.12 * (S.col || 0), k);
+  pedals.forEach((p, i) => (p.position.z = lerp(p.position.z, -4.02 + (i ? -1 : 1) * I.yaw * 0.06, k)));
 }
 let menuA = 0;
+const camV = V3(),
+  camA = V3(),
+  head = V3();
+let cYaw = null,
+  cPit = 0,
+  cBank = 0;
 export function camera(dt) {
   const V = S.ias;
   if (!look.on) {
     look.t += dt;
-    if (look.t > 1.6) {
+    if (look.t > 1.6 && !(Q.heli && state.view == 2 && state.playing)) {
       const d = exp(-dt * 2.5);
       look.x = wrapA(look.x) * d;
       look.y *= d;
@@ -238,22 +307,23 @@ export function camera(dt) {
   S.gl = clamp((S.gl || 0) + (Q.jet && S.gs > 6 ? (S.gs - 5.6) * 0.09 : -0.4) * dt);
   $('grey').style.opacity = state.playing ? (S.gl * (state.view == 1 ? 0.85 : 0.4)).toFixed(2) : 0;
   const T = U.uTime.value,
-    sh = calm
-      ? 0
-      : ss(70, 140, V / Q.vs) * 0.05 +
-        S.ab * 0.03 +
-        S.stall * 0.12 +
-        ST.near * 0.07 +
-        (S.agl < 30 ? ss(40, 90, V / Q.vs) * 0.05 : 0);
+    sh =
+      calm || (Q.heli && state.view == 2)
+        ? 0
+        : ss(70, 140, V / Q.vs) * 0.05 +
+          S.ab * 0.03 +
+          S.stall * 0.12 +
+          ST.near * 0.07 +
+          (S.agl < 30 ? ss(40, 90, V / Q.vs) * 0.05 : 0);
   let fov = 62,
     near = 0.8;
   Q.glass.visible = state.view != 1 || !state.playing;
-  cock.visible = !Q.glass.visible;
+  cock.visible = Q.jet && !Q.glass.visible;
   pilots.forEach((p) => (p.visible = Q.glass.visible));
   if (!state.playing) {
     menuA += dt * (calm ? 0.02 : 0.07);
     const a = menuA + 0.9,
-      r = 21;
+      r = Q.heli ? 25 : 21;
     cam.position
       .set(sin(a) * r, 2.6 + 2 * sin(a * 0.7), cos(a) * r)
       .applyAxisAngle(V3(0, 1, 0), eul.setFromQuaternion(S.q).y)
@@ -272,8 +342,25 @@ export function camera(dt) {
       .applyQuaternion(S.q)
       .add(S.p);
     cam.position.y += Q.body.position.y * 0.35;
-    // the pilot's head sinks and leans under load
-    if (Q.jet && !calm)
+    if (Q.heli) {
+      // the head moves softly against the acceleration, and trembles a little with the wings
+      const ac = tv.copy(S.v).sub(camV).divideScalar(max(dt, 1e-3)).clampLength(0, 30);
+      camV.copy(S.v);
+      head.lerp(ac.applyQuaternion(dq.copy(S.q).invert()).multiplyScalar(-0.0045), 1 - exp(-dt * 5));
+      if (!calm) {
+        const v = O.vib || 0;
+        cam.position.add(
+          tv
+            .copy(head)
+            .add(
+              cp
+                .set(0.0009 * sin(T * 97), 0.0022 * cos(2 * O.phase - 0.6) + 0.0008 * sin(T * 141), 0)
+                .multiplyScalar(v),
+            )
+            .applyQuaternion(S.q),
+        );
+      }
+    } else if (!calm)
       cam.position.add(
         tv
           .set(
@@ -283,10 +370,25 @@ export function camera(dt) {
           )
           .applyQuaternion(S.q),
       );
-    cam.quaternion.copy(S.q).multiply(dq.setFromEuler(eul.set(-look.y * 0.9 - 0.06, look.x, 0, 'YXZ')));
-    fov = 74;
+    cam.quaternion
+      .copy(S.q)
+      .multiply(dq.setFromEuler(eul.set(-look.y * 0.9 - (Q.heli ? 0.13 : 0.06), look.x, 0, 'YXZ')));
+    fov = Q.heli ? 78 : 74;
     cp.copy(cam.position);
     cq.copy(S.q);
+  } else if (Q.heli && state.view == 2) {
+    // free orbit around the aircraft, level with the ground
+    const r = 24 * zoom,
+      p = clamp(look.y + 0.18, -1.35, 1.45),
+      a = look.x + eul.setFromQuaternion(S.q).y + 0.7;
+    cam.position.set(sin(a) * cos(p) * r, sin(p) * r, cos(a) * cos(p) * r).add(S.p);
+    cam.up.set(0, 1, 0);
+    cam.lookAt(S.p);
+    fov = 46;
+    cq.copy(S.q);
+  } else if (Q.heli) {
+    chase(dt);
+    fov = lerp(57, 76, ss(15, 115, V));
   } else if (state.view == 2) {
     cam.position
       .set(-9.5 * zoom, 2.6 * zoom, 9 * zoom)
@@ -329,6 +431,10 @@ export function camera(dt) {
   cam.updateMatrixWorld();
   U.uCam.value.copy(cam.position);
   dMat.uniforms.uPx.value = Hh / (2 * Math.tan((cam.fov * PI) / 360));
+  $('dustveil').style.opacity =
+    state.playing && Q.heli
+      ? ((S.haze || 0) * 0.26 * ss(60, 10, cam.position.y - pad(cam.position.x, cam.position.z))).toFixed(2)
+      : 0;
   rings.forEach((b) => {
     const s = b.step * 2;
     b.material.uniforms.uLev.value.set(
@@ -348,6 +454,34 @@ export function camera(dt) {
   }
   sGeo.attributes.position.needsUpdate = true;
   sMat.opacity = max(0.13 * ss(35, 110, V), 0.3 * ST.near) * (state.playing ? 1 : 0);
+}
+/* Chase camera: it follows late, so that you feel the weight. It leans a little in a turn and ignores the wingbeat */
+function chase(dt) {
+  eul.setFromQuaternion(S.q);
+  const V = S.v.length(),
+    vh = hypot(S.v.x, S.v.z);
+  if (cYaw === null || cp.distanceToSquared(S.p) > 4e4) cYaw = eul.y;
+  // behind the nose at low speed, behind the flight path at high speed
+  const path = Math.atan2(-S.v.x, -S.v.z),
+    goal = eul.y + wrapA(path - eul.y) * 0.45 * ss(25, 60, vh) * (cos(path - eul.y) > 0 ? 1 : 0);
+  cYaw += wrapA(goal - cYaw) * (1 - exp(-dt * 2.6));
+  cPit = lerp(cPit, clamp(Math.atan2(S.v.y, max(vh, 14)) * 0.75, -0.9, 0.7), 1 - exp(-dt * 1.8));
+  cBank = lerp(cBank, eul.z * 0.28, 1 - exp(-dt * 2.5));
+  const ac = tv.copy(S.v).sub(camV).divideScalar(max(dt, 1e-3)).clampLength(0, 25);
+  camV.copy(S.v);
+  camA.lerp(ac, 1 - exp(-dt * 1.6));
+  const d = (21 + 6 * ss(10, 110, V)) * zoom,
+    a = cYaw + look.x,
+    e = clamp(0.2 + look.y - cPit, -1.2, 1.4);
+  cam.position
+    .set(sin(a) * cos(e) * d, sin(e) * d + 0.6, cos(a) * cos(e) * d)
+    .add(S.p)
+    .addScaledVector(camA, -0.22);
+  cam.up.set(0, 1, 0).applyAxisAngle(tv.set(-sin(a), 0, -cos(a)), -cBank);
+  const f = abs(look.x) + abs(look.y) > 0.15 ? 0 : 9;
+  cam.lookAt(tv.set(S.p.x - sin(cYaw) * f, S.p.y + 0.8 + f * Math.tan(cPit) * 0.8, S.p.z - cos(cYaw) * f));
+  cp.copy(S.p);
+  cq.copy(S.q);
 }
 const wrapA = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 let hudT = 0;
@@ -413,7 +547,9 @@ export function drawHud(dt) {
     }
   }
   if (Q.ctol) approachHud(g, cx, h, pr);
-  else if (S.mode || (S.landed && S.hm > 0.1)) hoverHud(g, cx, h);
+  else if (S.mode || (S.landed && S.hm > 0.1) || (Q.heli && S.hm > 0.5 && S.agl < 90 && state.view != 1))
+    hoverHud(g, cx, h);
+  if (Q.heli) wingHud(g, cx, w, h);
   if (S.ias > 12 && state.view < 2 && !(S.mode && S.ias < 25)) {
     const q = pr(S.p.clone().addScaledVector(S.v, 8));
     if (q.f) {
@@ -486,11 +622,12 @@ export function drawHud(dt) {
   if (hudT < 0) {
     hudT = 0.1;
     $('spd').textContent = Math.round(S.v.length() * 3.6);
-    $('pwr').textContent = Math.round((S.mode ? S.eff : I.boost > 0.5 && Q.jet ? S.effC : S.pow) * 100);
+    $('pwr').textContent = Math.round((S.mode || Q.heli ? S.eff : I.boost > 0.5 ? S.effC : S.pow) * 100);
     const v = S.v.y;
     $('vs').textContent = (v > 0.05 ? '+' : '') + v.toFixed(1).replace('-0.0', '0.0').replace('-', '−');
     $('agl').textContent = Math.round(max(S.agl, 0));
-    if (state.view == 1) instruments(hd);
+    if (state.view == 1) Q.heli ? drawPanel(hd) : panorama(hd);
+    tuningTick();
   }
 }
 function approachHud(g, cx, h, pr) {
@@ -591,6 +728,29 @@ function hoverHud(g, cx, h) {
     cx,
     y + R + 18,
   );
+  g.fillStyle = '#fff6ea';
+}
+/* Flight mode, wing load and the mouse stick */
+function wingHud(g, cx, w, h) {
+  g.textAlign = 'center';
+  g.fillStyle = '#f0c27a';
+  g.fillText(O.mode + (O.hover && O.mode != 'Hover hold' ? ', hover assistance on' : ''), cx, h - 50);
+  if (O.sys == 1 || O.sys == 3) {
+    g.fillStyle = '#ffffff40';
+    g.fillRect(cx - 90, h - 36, 180, 5);
+    g.fillStyle = '#f0c27a';
+    g.fillRect(cx - 90, h - 36, 180 * O.boot, 5);
+  }
+  if (mouse.live && $('mouse').checked && !look.on) {
+    const r = min(w, h) * 0.42;
+    g.globalAlpha = 0.75;
+    g.beginPath();
+    g.arc(cx, h / 2, r * 0.1, 0, 7);
+    g.moveTo(cx, h / 2);
+    g.lineTo(cx + mouse.x * r, h / 2 + mouse.y * r);
+    g.stroke();
+    g.globalAlpha = 1;
+  }
   g.fillStyle = '#fff6ea';
 }
 const mapC = document.createElement('canvas');
@@ -750,80 +910,4 @@ function panorama(hd) {
   tg(718, 274, 140, 'Afterburner', S.ab > 0.1);
   tg(868, 274, 140, 'Speed brake', S.brake > 0.2);
   dashT.needsUpdate = true;
-}
-function instruments(hd) {
-  if (Q.jet) return panorama(hd);
-  const g = dg;
-  g.fillStyle = '#0b1a1b';
-  g.fillRect(0, 0, 1024, 320);
-  const dial = (x, l, v, t, f) => {
-    g.save();
-    g.translate(x, 160);
-    g.strokeStyle = '#35595a';
-    g.lineWidth = 10;
-    g.beginPath();
-    g.arc(0, 0, 112, 0.75 * PI, 2.25 * PI);
-    g.stroke();
-    g.strokeStyle = '#f2b27c';
-    g.beginPath();
-    g.arc(0, 0, 112, 0.75 * PI, (0.75 + 1.5 * clamp(f)) * PI);
-    g.stroke();
-    g.fillStyle = '#fff6ea';
-    g.textAlign = 'center';
-    g.font = '600 66px "Saira Condensed",sans-serif';
-    g.fillText(v, 0, 20);
-    g.font = '500 28px "Saira Semi Condensed",sans-serif';
-    g.fillStyle = '#7fe0d2';
-    g.fillText(l, 0, 66);
-    g.restore();
-  };
-  dial(140, 'km/h', Math.round(S.v.length() * 3.6), 0, S.v.length() / (140 * Q.vs));
-  dial(884, 'm', Math.round(S.p.y), 0, S.p.y / 1500);
-  dial(640, 'power', Math.round((S.mode ? S.eff : S.pow) * 100), 0, S.mode ? S.eff : S.pow);
-  eul.setFromQuaternion(S.q);
-  g.save();
-  g.beginPath();
-  g.arc(395, 160, 125, 0, 7);
-  g.clip();
-  g.translate(395, 160);
-  g.rotate(eul.z);
-  g.fillStyle = '#4b8f97';
-  g.fillRect(-200, -400, 400, 800);
-  g.fillStyle = '#b8713f';
-  g.fillRect(-200, eul.x * 230, 400, 600);
-  g.fillStyle = '#fff6ea';
-  for (let p = -60; p <= 60; p += 10)
-    g.fillRect(p % 20 ? -22 : -44, eul.x * 230 - p * 4, p % 20 ? 44 : 88, 3);
-  g.restore();
-  g.fillStyle = '#f2b27c';
-  g.fillRect(320, 157, 50, 6);
-  g.fillRect(420, 157, 50, 6);
-  g.fillRect(392, 157, 6, 6);
-  dashT.needsUpdate = true;
-  [
-    Q.jet ? ['Mach', (S.ias / 340).toFixed(2), S.ias / 375] : ['beats/s', S.hz.toFixed(1), S.hz / 9],
-    ['g load', S.g.toFixed(1), S.g / 6],
-  ].forEach(([l, v, f], i) => {
-    const g = sideC[i].getContext('2d');
-    g.fillStyle = '#0b1220';
-    g.fillRect(0, 0, 320, 320);
-    g.lineWidth = 14;
-    for (const [c, e] of [
-      ['#2c4270', 1],
-      ['#e08a52', clamp(f)],
-    ]) {
-      g.strokeStyle = c;
-      g.beginPath();
-      g.arc(160, 165, 125, 0.75 * PI, (0.75 + 1.5 * e) * PI);
-      g.stroke();
-    }
-    g.fillStyle = '#fff6ea';
-    g.textAlign = 'center';
-    g.font = '600 92px "Saira Condensed",sans-serif';
-    g.fillText(v, 160, 190);
-    g.font = '500 36px "Saira Semi Condensed",sans-serif';
-    g.fillStyle = '#8fb4ff';
-    g.fillText(l, 160, 250);
-    sideT[i].needsUpdate = true;
-  });
 }

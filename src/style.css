@@ -296,3 +296,52 @@ input {
     background: #0a2528d0;
   }
 }
+#tune {
+  position: fixed;
+  left: 16px;
+  top: 48px;
+  width: 260px;
+  max-height: calc(100vh - 150px);
+  overflow: auto;
+  background: #101214e0;
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 13px;
+}
+#tune label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-top: 5px;
+}
+#tune input {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: #d9942f;
+}
+#tune pre {
+  margin: 10px 0;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+#tune button {
+  background: #2a2d30;
+  border: 0;
+  border-radius: 5px;
+  width: 100%;
+}
+h2 {
+  font-size: 15px;
+  font-weight: 600;
+  margin: 0 0 4px;
+}
+#dustveil {
+  position: fixed;
+  inset: 0;
+  background: #c79a6c;
+  opacity: 0;
+  pointer-events: none;
+}
+#menu .row {
+  margin-bottom: 20px;
+}

@@ -47,41 +47,60 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
 - **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
-- **Aircraft:** the Sirocco, an armoured, insect-like gunship with a segmented canopy, four jointed wings on each side, jointed legs and a jet booster; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
+- **Aircraft:** the Sirocco, a heavy assault ornithopter with a hornet-like armoured body, six independent beating wings and four jointed legs; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 
 ## Controls
 
+**Sirocco**
+
 | Key | Action |
 |---|---|
-| W / S | Nose down / up |
-| A / D | Bank left / right |
-| Q / E | Yaw left / right |
-| ↑ / ↓ | Power up / down |
-| Space | Sirocco: jet boost. Jets: afterburner |
-| H | Sirocco: lock the wings and glide |
+| W / S, A / D | Forward / backward, left / right |
+| Space / Ctrl | Up / down (also ↑ / ↓, or Z for down). On the ground: start / shut down |
+| Mouse | Pitch and roll. Move the pointer through the middle of the window to take the stick |
+| Q / E | Turn left / right |
+| Shift | Hold for high power |
+| H | Hover assistance on / off |
+| F | Glide with locked wings |
+| G | Landing gear |
+| U | Tuning panel: settings and live forces |
+
+**F-35B and F-22A**
+
+| Key | Action |
+|---|---|
+| W / S, A / D | Nose down / up, bank left / right |
+| Q / E, ↑ / ↓ | Yaw, power |
+| Space or Shift | Afterburner |
 | G | Landing mode on / off |
-| F | Sirocco: hold to close the blades and dive |
-| F + S | Jets: hold for post-stall flight |
-| N | Call a chase drone behind you, or send it away |
-| C | Change aircraft |
-| M | Change world |
-| J | Hold to fire the cannon |
-| K | Fire a missile at the locked target |
-| L | Next target |
-| X | Drop flares |
-| B | Call or clear a sandstorm (Tevaar only) |
+| F + S | Hold for post-stall flight |
+
+**All aircraft**
+
+| Key | Action |
+|---|---|
 | V / T / P | View / time of day / pause |
+| C / M | Change aircraft / world |
+| J / K / L | Cannon / missile / next target |
+| X / N / B | Flares / chase drone / sandstorm (Tevaar only) |
 | Mouse | Drag to look, wheel to zoom |
 
-**To land:** push G and wait for the hover. Move with W, A, S and D, then hold ↓. Hold ↑ to lift off, and push G again to fly away. Land at the station or in Meridane to rearm.
+A gamepad or a joystick also works in principle, but neither is tested.
+
+**To land the F-35B:** push G and wait for the hover. Move with W, A, S and D, then hold ↓. Hold ↑ to lift off, and push G again to fly away. Land any aircraft at the station or in Meridane to rearm.
 
 **To land the F-22A:** it cannot hover. Fly toward the end of the runway, push G, and follow the squares. The throttle and the final flare are automatic. Hold ↑ for a take-off run.
 
-**To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other two aircraft hover, then hold ↓. Leave before the great wave arrives.
+**To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other two aircraft hover first and then descend. Leave before the great wave arrives.
 
-**How the Sirocco flies:** like a helicopter. It leans to move: W to go forward, S to brake and then go backward, A and D to slide or turn, Q and E to turn on the spot. ↑ and ↓ climb and descend. Release the keys and it holds its speed and height. The blades fan out to brake, close behind the body in a dive (F), and fold on the ground. Space lights the jet booster for high speed. H locks the wings for a glide: W for more speed, S to stretch it.
+**How the Sirocco flies:** a rigid body with mass and inertia, moved only by forces and torques. Six wings carry it. To roll, one side beats harder. To turn, the stroke tilts forward on one side. To pitch, the front and rear wings share the load differently. The animation reads the same six commands. The wing forces are averages over a beat. It leans to move, so it needs time and room to stop: about 13 s from 250 km/h.
+
+- **Start:** hold Space on the ground. Power, hydraulics, wings, then the beat: 7 s.
+- **Land:** push H, descend with Ctrl. The gear comes down by itself. Hold Ctrl on the ground to shut down. The wings fold.
+- **Dive:** push the nose down with the mouse. The wings sweep back. It needs height to recover.
+- **Flight assist off:** simulation mode. The same physics, but you hold the power yourself, and the aircraft levels itself only weakly.
 
 **Post-stall moves (jets, below about 800 km/h):**
 
@@ -107,8 +126,9 @@ The flight assist climbs over high ground and the great wave, but it does not av
 | `src/main.js` | Start-up and main loop |
 | `src/core/` | Shared state, renderer, final image, sound |
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
-| `src/aircraft/` | The Sirocco, the F-35B, the F-22A and their flight data |
-| `src/game/` | Flight model, weapons, input, camera and display |
+| `src/aircraft/` | The F-35B, the F-22A and the flight data |
+| `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |
+| `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco), weapons, input, cameras and instruments |
 | `src/effects/` | Dust, sand and flares |
 | `tests/` | Automatic flight checks and pictures |
 | `archive/` | Earlier single-file versions and the scripts that made them |
@@ -136,7 +156,7 @@ Pictures go to `tests/out/`. To run one check, use for example `node tests/c1.cj
 
 ## Status
 
-Flight, landing, storm and weapon checks pass in a simulated browser. Frame rate on real hardware, sound, touch and gamepad controls are not tested yet.
+Flight, landing, storm and weapon checks pass in a simulated browser. The Sirocco's sound is measured for loudness and pulse, but nobody has judged it by ear. Frame rate on real hardware, touch, gamepad and joystick are not tested yet.
 
 ## Credits
 

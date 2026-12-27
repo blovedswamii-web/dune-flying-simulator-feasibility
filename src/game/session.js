@@ -1,6 +1,9 @@
 /* Start and pause */
 import { $, cp } from '../core/util.js';
-import { state } from '../core/state.js';
+import { S, state } from '../core/state.js';
+import { Q } from '../aircraft/data.js';
+import { parkCold } from './flight.js';
+import { say } from '../core/messages.js';
 import { cam } from '../core/renderer.js';
 import { AC, sound } from '../core/sound.js';
 
@@ -8,7 +11,14 @@ function ui(p) {
   $('menu').hidden = p;
   for (const i of ['left', 'right', 'bar', 'touch']) $(i).hidden = !p;
 }
+let first = true;
 export function go() {
+  if (first && Q.heli && !window.SWTEST && $('from').value == 'ground') {
+    parkCold();
+    say('Hold Space to start the Sirocco');
+  }
+  first = false;
+  $('fromL').hidden = true; // only the first flight has a choice of start
   sound();
   AC?.resume();
   state.playing = true;
