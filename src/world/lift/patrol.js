@@ -223,6 +223,13 @@ function where(e, dt) {
   Object.assign(W, { h: 130, v: 44, vx: 0, vz: 0, down: 0, face: null });
   e.turn = (e.turn || 0) + dt;
   const n = e.turn + e.i * 200;
+  // what it followed can disappear between two decisions
+  if (
+    (e.st == 'escort' && !d.drover) ||
+    (e.st == 'follow' && !e.eye) ||
+    (/^(fetch|load|close)$/.test(e.st) && !e.sled)
+  )
+    go(e, 'patrol');
   if (e.st == 'patrol') {
     // a slow, wide round that never repeats, and now and then a stop in the air to listen
     const listen = sin(n * 0.045) > 0.86;
