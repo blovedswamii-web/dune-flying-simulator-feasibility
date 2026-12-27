@@ -10,6 +10,8 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 
 ![A fulgur dredge at work](docs/dredge.jpg)
 
+![A Drover lowers four clamps onto a dredge](docs/drover.jpg)
+
 | A harrow breaks out beside a dredge | Its ridge moves through the sand |
 |---|---|
 | ![A harrow in a cloud of dust behind a dredge](docs/harrow.jpg) | ![A moving ridge of sand at sunset](docs/wake.jpg) |
@@ -51,7 +53,9 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Tevaar:** a 32 km desert that repeats without an edge. A mountain range, about 1,600 m at its highest, stands against the wind and curves around a bedrock basin. Outside the basin come gravel plains, small dunes, then sand seas, megadunes, mesas and canyons.
 - **Meridane:** the capital, inside the basin. It has a citadel 1,200 m long, state halls around a plaza, dense housing, a military base, industry, sealed water stores, a wall that joins the cliffs, three gates and 17 landing pads. Its street shadows follow the sun.
 - **Flight assist:** climbs over ground and roofs ahead, and turns away when a climb is not enough.
-- **Dredges:** two mining machines, 120 m long, on eight crawlers. They dig fulgur (glass that lightning makes in the sand), wash it, fill their bins and leave a trench, tracks and waste ridges. A lift frame with six rotors carries a full dredge to new ground.
+- **Dredges:** two mining machines, 120 m long, on eight crawlers. They dig fulgur (glass that lightning makes in the sand), wash it, fill their bins and leave a trench, tracks and waste ridges. A Drover carries a full dredge to new ground.
+- **Drovers:** two original heavy-lift aircraft, about 175 m long, that fly on eight paddle drums. Four clamps on cables lock into four sockets on a dredge. They move dredges between fields, and save them from harrows when there is time.
+- **Larks and crews:** unmanned gliders patrol around each dredge and report moving sand. If a lift fails, the crew leaves in a tracked sled.
 - **Harrows:** original burrowing animals, 170 m to 1,050 m long, that swim below the deep sand. Each has a wide flat body, a plough-shaped head and a comb of tines. They hear tremors, not aircraft in the air. A harrow raises a real, moving ridge in the ground and leaves a wake. It eats fulgur: the beat of its fins makes the sand liquid below a dredge, and it rakes the glass out of the sand beside the wreck.
 - **Day and night:** the sun moves all the time. One day takes 48 minutes; you can change this in the menu.
 - **Desert:** crescent, long, cross and star dunes, gravel plains, dry channels, mesas, arches and basalt.
@@ -95,8 +99,10 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | C / M | Change aircraft / world |
 | J / K / L | Cannon / missile / next target |
 | X / N / B | Flares / chase drone / sandstorm (Tevaar only) |
-| Y / O | Near a dredge: stop or start it / call the lift frame |
-| R / I | Watch a harrow / harrow study panel (Tevaar) |
+| Y / O | Near a dredge: stop or start it / call a Drover |
+| R / I | Watch a harrow / study panel (Tevaar) |
+| 0 | Lift cameras: lift view, docking camera, ground view, off |
+| 1 to 4 | The actions in the box on the left, for example boarding |
 | Mouse | Drag to look, wheel to zoom |
 
 A gamepad or a joystick also works in principle, but neither is tested.
@@ -134,11 +140,29 @@ The flight assist climbs over high ground and the great wave, but it does not av
 
 In the menu, set **Start** to **Harrow encounter**. Or push I during a flight, then select **Start encounter**. You can start it again at any time, without a page reload.
 
-One dredge works and one adult harrow waits 2 km away. The harrow hears the dredge, follows it, breaks out beside it and dives again. This takes about two and a half minutes. Push R to watch. To save the dredge, call the lift frame (O near the dredge) in the first 40 seconds. After the warning it is too late.
+One dredge works and one adult harrow waits 2 km away. The harrow hears the dredge, follows it, breaks out beside it and dives again. This takes about two and a half minutes. Push R to watch. A lark can see the harrow and call a Drover by itself. You can also call one early (O near the dredge).
 
 The study panel can add harrows, force each kind of behaviour, show the path, tremors and habitat, and change speed, depth, ground movement, dust and size. The fixed values are in `src/world/harrow/config.js`.
 
 A harrow cannot enter rock, the city or the landing pads. If you park on deep sand, you get a warning long before it arrives. Take off to escape.
+
+## The lift tests
+
+In the menu, set **Start** to a lift test, or push I and use the study panel. You can start them again without a page reload.
+
+| Test | Start condition |
+|---|---|
+| A, normal lift | A Drover moves a dredge to new ground |
+| B, rescue in time | A harrow hears the dredge. A Drover is near |
+| C, clamp fault | As B, but one winch jams |
+
+The tests set only the start and, in C, the fault. The simulation decides the result, and what you do can change it.
+
+In normal play, a lark reports a harrow with its distance, direction and arrival time. The dredge stops its drums, raises its intake and opens its sockets. The Drover compares the time it needs with the time that is left. It breaks off if the time, the wind or the ground is not safe. A clamp that fails gets up to three attempts.
+
+**To rescue a crew:** land the Sirocco near the sled, open the boarding step (1), take the crew aboard, close the step, and fly to a pad or to the yard. The jets have no seats. If nobody comes, the sled drives to hard rock.
+
+The settings are in `src/world/lift/config.js`.
 
 ## Files
 
@@ -149,7 +173,8 @@ A harrow cannot enter rock, the city or the landing pads. If you park on deep sa
 | `src/core/` | Shared state, renderer, final image, sound |
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
 | `src/world/city/` | Meridane: street plan, architecture, stone material |
-| `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground, lift frame |
+| `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground |
+| `src/world/lift/` | The Drovers: shapes, flight, clamps, hanging load, decisions; larks, crews and sleds |
 | `src/world/harrow/` | The harrows: behaviour, hearing, habitat, body, moving ground |
 | `src/aircraft/` | The F-35B, the F-22A and the flight data |
 | `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |
@@ -181,8 +206,8 @@ Pictures go to `tests/out/`. To run one check, use for example `node tests/c1.cj
 
 ## Status
 
-Flight, landing, storm and weapon checks pass in a simulated browser. The Sirocco's sound is measured for loudness and pulse, but nobody has judged it by ear. Frame rate on real hardware, touch, gamepad and joystick are not tested yet.
+Flight, landing, storm, weapon, harrow and lift checks pass in a simulated browser. The Sirocco's sound is measured for loudness and pulse, but nobody has judged it by ear. Frame rate on real hardware, touch, gamepad and joystick are not tested yet.
 
 ## Credits
 
-Saltwind is an independent project. Its worlds, city, machines, the harrows, the floating stone Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines, the Drovers, the harrows, the floating stone Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

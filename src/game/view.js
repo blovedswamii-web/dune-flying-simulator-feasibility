@@ -46,6 +46,9 @@ import { rumble } from '../core/sound-dredge.js';
 import { placesHud } from '../world/dredge.js';
 import { Hh, hc } from '../core/post.js';
 import { G, VREF, kick, wash } from './flight.js';
+import { liftShake } from '../core/sound-lift.js';
+import { liftCam, liftHud, liftPlaces, opsTick } from './lift-study.js';
+import { extra } from '../world/dredge.js';
 import { harrowShake } from '../world/harrow/manager.js';
 import { thick } from '../effects/harrow-sand.js';
 import { studyHud, studyTick, watch, watchCam } from './harrow-study.js';
@@ -327,6 +330,7 @@ export function camera(dt) {
           ST.near * 0.07 +
           rumble() * 0.045 +
           harrowShake() * 0.11 +
+          liftShake() * 0.05 +
           (S.agl < 30 ? ss(40, 90, V / Q.vs) * 0.05 : 0);
   let fov = 62,
     near = 0.8;
@@ -440,8 +444,14 @@ export function camera(dt) {
     fov = 52;
     near = 1.5;
   }
-  cam.rotateX((watch.on ? 0 : sh) * 0.12 * sin(T * 31));
-  cam.rotateZ((watch.on ? 0 : sh) * 0.16 * sin(T * 27 + 2));
+  const lift = state.playing && liftCam(cam, dt, zoom);
+  if (lift) {
+    fov = lift;
+    near = 1;
+  }
+  const still = watch.on || lift;
+  cam.rotateX((still ? 0 : sh) * 0.12 * sin(T * 31));
+  cam.rotateZ((still ? 0 : sh) * 0.16 * sin(T * 27 + 2));
   cam.fov += (fov - cam.fov) * (1 - exp(-dt * 3));
   cam.near = near;
   cam.updateProjectionMatrix();
@@ -585,6 +595,7 @@ export function drawHud(dt) {
   armsHud(g, w, h, pr);
   placesHud(g, w, h, pr);
   studyHud(g, pr);
+  liftHud(g, pr);
   let B = null,
     bd = 1e9;
   for (const m of masts) {
@@ -648,6 +659,7 @@ export function drawHud(dt) {
     if (state.view == 1) Q.heli ? drawPanel(hd) : panorama(hd);
     tuningTick();
     studyTick(0.1);
+    opsTick();
   }
 }
 function approachHud(g, cx, h, pr) {
@@ -751,6 +763,7 @@ function hoverHud(g, cx, h) {
   g.fillStyle = '#fff6ea';
 }
 /* Flight mode, wing load and the mouse stick */
+extra.push(liftPlaces);
 function wingHud(g, cx, w, h) {
   g.textAlign = 'center';
   g.fillStyle = '#f0c27a';

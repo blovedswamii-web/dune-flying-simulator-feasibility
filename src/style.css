@@ -403,3 +403,42 @@ h2 {
 #menu:not([hidden]) ~ #study {
   display: none !important;
 }
+
+#ops {
+  position: fixed;
+  left: 24px;
+  bottom: 150px;
+  width: 250px;
+  z-index: 5;
+}
+#ops[hidden],
+#menu:not([hidden]) ~ #ops {
+  display: none;
+}
+#ops p {
+  margin: 0 0 6px;
+  padding: 9px 12px;
+  background: #101214d0;
+  border-radius: 5px;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: pre-line;
+}
+#ops button {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 8px 12px;
+  text-align: left;
+  font-size: 14px;
+  background: #2a2d30;
+  border: 0;
+  border-radius: 5px;
+}
+#study select {
+  max-width: 120px;
+}
+#study b:not(:first-child) {
+  display: block;
+  margin-top: 14px;
+}

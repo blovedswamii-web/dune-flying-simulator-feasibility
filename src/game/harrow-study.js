@@ -12,6 +12,9 @@ import { info } from '../world/harrow/body.js';
 import { load } from '../effects/harrow-sand.js';
 import { addHarrow, encounter, focus, force, herd } from '../world/harrow/manager.js';
 import { nearDredge } from './flight.js';
+import { panelClick, panelHtml, panelInput, panelTick } from './lift-study.js';
+import { reset } from '../world/lift/fleet.js';
+import { resetCrew } from '../world/lift/crew.js';
 
 export const watch = { on: false, h: null };
 export function toggleWatch() {
@@ -52,6 +55,8 @@ export function watchCam(cam, dt, zoom) {
 }
 export function startEncounter() {
   if (!encounter()) return say('No room for the encounter here');
+  reset();
+  resetCrew();
   nearDredge();
   S.dead = 0;
   watch.h = null;
@@ -100,12 +105,18 @@ export function toggleStudy() {
     ]
       .map(([k, n]) => `<label class="c"><input type="checkbox" data-c="${k}">${n}</label>`)
       .join('') +
-    '<canvas width="220" height="220" hidden></canvas><pre></pre>';
+    '<canvas width="220" height="220" hidden></canvas><pre></pre>' +
+    panelHtml();
   document.body.append(box);
   out = box.querySelector('pre');
   map = box.querySelector('canvas');
   box.onclick = (e) => {
-    const k = e.target.dataset?.k;
+    const k = e.target.dataset?.k,
+      l = e.target.dataset?.l;
+    if (l && e.target.tagName == 'BUTTON') {
+      e.target.blur();
+      return panelClick(l);
+    }
     if (!k) return;
     e.target.blur();
     if (k == 'start') return startEncounter();
@@ -122,6 +133,7 @@ export function toggleStudy() {
     if (h) force[k](h);
   };
   box.oninput = (e) => {
+    if (e.target.dataset.l) return panelInput(e.target);
     const { s, c } = e.target.dataset;
     if (s) {
       CFG[s] = +e.target.value;
@@ -139,6 +151,7 @@ let mt = 0;
 export function studyTick(dt) {
   if (!box || box.hidden) return;
   box.style.display = state.playing && !state.sea ? '' : 'none';
+  panelTick(box);
   const h = pick();
   if (h)
     out.textContent =

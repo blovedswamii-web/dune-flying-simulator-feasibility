@@ -1,4 +1,4 @@
-/* How a dredge works: it finds glass, digs, washes, stores, and gives its load to the lift frame.
+/* How a dredge works: it finds glass, digs, washes, stores, and calls a Drover when its bins are full.
    No drawing here. All times are in seconds, lengths in metres */
 import { PI, abs, clamp, cos, exp, hypot, lerp, min, sin, ss } from '../../core/util.js';
 import { ST } from '../../core/state.js';
@@ -16,7 +16,7 @@ export const NAMES = {
   extract: 'Digging',
   overload: 'Overloaded',
   shutdown: 'Shutting down',
-  lift: 'In the lift frame',
+  lift: 'On the cables',
   founder: 'Sinking',
   gone: 'Wreck',
 };
@@ -65,7 +65,14 @@ export function makeDredge(i) {
     go: null,
     mark: 0,
     dig: 0,
-    lifter: null,
+    drover: null, // the Drover that works for it
+    hung: null, // a free body on the cables
+    held: 0, // share of the weight on the cables
+    cover: 0, // socket covers: 1 = open
+    shed: 0, // sand that still falls off it
+    trip: '', // where the next lift goes: field or yard
+    yard: 0,
+    left: 0, // the crew is gone
     hold: 0,
     founder: null, // {h, t}: a harrow has made the sand below it liquid
     bury: 0, // depth below the surface of the sand
@@ -119,7 +126,8 @@ function set(d, s) {
 /* The player's order: stop, or start again */
 export function order(d) {
   if (d.founder) return 'The dredge does not answer';
-  if (d.st == 'lift') return 'The lift frame has it';
+  if (d.hung || d.st == 'lift') return 'The Drover has it';
+  if (d.left) return 'No crew on the dredge';
   if (d.st == 'dormant' || d.st == 'shutdown') {
     d.hold = 0;
     set(d, 'startup');
@@ -131,10 +139,13 @@ export function order(d) {
 }
 export function callLift(d) {
   if (d.founder) return 'Too late: the dredge is sinking';
-  if (d.st == 'lift') return 'The lift frame is already here';
+  if (d.hung || d.st == 'lift') return 'The Drover already has it';
+  if (d.yard) return 'The dredge is safe in the yard';
   d.wants = 1;
+  d.trip = 'yard';
+  if (d.drover) d.drover.trip = 'yard';
   if (d.st != 'dormant' && d.st != 'shutdown') set(d, 'shutdown');
-  return 'Lift frame called. The dredge shuts down first';
+  return 'Drover called. The dredge shuts down';
 }
 /* How strongly the machine shakes the ground, 0-1 */
 export const shaking = (d) =>
@@ -147,7 +158,6 @@ function founder(d, dt) {
   f.t += dt;
   if (d.st != 'founder') set(d, 'founder');
   d.wants = 0;
-  if (d.lifter && d.lifter.q < 3) Object.assign(d.lifter, { q: 8, t: 0 }); // the lift frame gives up and climbs away
   to(d, 'pow', f.t > 13 ? 0 : 1, 9, 5, dt);
   to(d, 'drum', 0, 11, 9, dt);
   to(d, 'belt', f.t > 9 ? 0 : 1, 6, 9, dt);
@@ -180,6 +190,7 @@ export function stepDredge(d, dt, quiet) {
   if ((d.alarm || d.wary > 0) && !d.founder && /transit|extract|overload/.test(d.st)) set(d, 'shutdown');
   if (d.st == 'gone') return void (d.t += dt);
   if (d.founder && d.st != 'lift') return founder(d, dt);
+  if (d.bury > 0) d.bury = Math.max(0, d.bury - dt * (d.hung ? 1.2 : 0));
   d.t += dt;
   const storm = quiet ? 0 : ST.i * ss(300, -300, hypot(wrap(d.x - ST.x), wrap(d.z - ST.z)) - ST.r),
     on = d.st == 'extract' || d.st == 'overload',
@@ -256,11 +267,11 @@ export function stepDredge(d, dt, quiet) {
   } else if (d.st == 'overload' && d.t > 24) set(d, 'extract');
   else if (d.st == 'shutdown' && d.t > 38 && d.v < 0.01) set(d, 'dormant');
   else if (d.st == 'dormant' && !quiet) {
-    if (d.wants && d.t > 3) d.wants = 2; // the lift frame takes over
-    if (!d.wants && !d.hold && !d.alarm && !(d.wary > 0) && d.t > 14) set(d, 'startup');
+    if (!d.wants && !d.drover && !d.yard && !d.left && !d.hold && !d.alarm && !(d.wary > 0) && d.t > 14)
+      set(d, 'startup');
   }
   suspension(d, dt, storm);
-  if (d.air <= 0.01) trail(d, s);
+  if (d.air <= 0.01 && !d.hung) trail(d, s);
 }
 /* Glass in front of the drums */
 function probe(d) {
@@ -270,6 +281,7 @@ function probe(d) {
 }
 /* Each frame and crawler follows its own piece of ground. The hull moves slowly to the plane through them */
 function suspension(d, dt) {
+  if (d.air > 2) d.set = 0; // in the air it only measures the ground
   const k = d.set ? 1 - exp(-dt * 1.4) : 1,
     G = FRAMES.map(([x, z], n) => {
       const f = d.fr[n],

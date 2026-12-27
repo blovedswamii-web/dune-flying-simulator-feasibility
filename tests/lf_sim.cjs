@@ -1,0 +1,10 @@
+// The three lift tests from start to end, without pictures: A planned, B rescue, C jammed clamp
+const k=process.argv[2]||'A';
+require('./util.cjs')([['l_'+k,`SW.go();const X=SW.lift,H=SW.harrow;const d=X.scenario('${k}'),F=X.drovers[0];const far=()=>{S.landed=false;S.dead=0;S.p.set(((d.x+900)%32768+32768)%32768,700,((d.z+700)%32768+32768)%32768);S.v.set(0,0,0)};
+const ls=[],hs=[],ds=[],put=(l,v,t)=>{if(!l.length||l[l.length-1][1]!==v)l.push([+t.toFixed(0),v])};let t=0,jump=0,mis=0,swing=0,maxT=0,minT=1e9,nan=0,slip=0,p=[d.x,d.z,d.y+d.air],tilt=0,touch=0,vmax=0,eta=[],nx=0,bank=0;const log0=X.log.length;
+const end=${k=='A'?520:420};for(;t<end;t+=1/15){far();SW.advance(1/15);put(ls,F.st,t);put(ds,d.st,t);const h=H.herd[0];put(hs,h.st+(h.br?'*':''),t);
+const w=wr(d.x-p[0]),z=wr(d.z-p[1]),y=(d.hung?d.hung.y:d.y)-p[2];jump=Math.max(jump,Math.hypot(w,z,y));p=[d.x,d.z,d.hung?d.hung.y:d.y];
+if(F.clamps.every(c=>c.q=='shut')&&F.job)mis=Math.max(mis,...X.misfit(F));if(d.hung){const g=d.hung;const dx=wr(F.x-(g.x+Math.sin(g.yaw)*7)),dz=wr(F.z-(g.z+Math.cos(g.yaw)*7));swing=Math.max(swing,Math.hypot(dx,dz));maxT=Math.max(maxT,...g.T);if(d.air>5)minT=Math.min(minT,...g.T);tilt=Math.max(tilt,Math.abs(g.pi),Math.abs(g.ro));touch=Math.max(touch,g.feet)}
+vmax=Math.max(vmax,F.slip);bank=Math.max(bank,Math.abs(F.ro),Math.abs(F.pi));if([d.x,d.y,F.x,F.y,F.z].some(v=>!isFinite(v)))nan++;
+if(t>60&&!d.founder&&F.st=='idle'&&!F.job&&!X.sleds.some(o=>/drive|wait|flee/.test(o.st))&&d.st!='founder'&&(d.yard||'${k}'=='A'||d.st=='gone'))break;if(t>nx){nx+=15;const T=X.threat(d);eta.push([+t.toFixed(0),T?Math.round(T.t):null,F.job?Math.round(X.needed(F,d)):null,Math.round(F.off),Math.round(F.y-d.y),+d.air.toFixed(1)])}}
+return{F:ls,d:ds,h:hs,jumpPerStep:+jump.toFixed(2),mis,swing:+swing.toFixed(1),maxT:+(maxT/9.81e6).toFixed(2),minT:+(minT/9.81e6).toFixed(2),tilt:+(tilt*57).toFixed(1),touch:+touch.toFixed(2),vmax:+(vmax*3.6).toFixed(0),bank:+(bank*57).toFixed(1),nan,sleds:X.sleds.map(o=>[o.st,o.seats]),eta,log:X.log.slice(log0)}`]]);

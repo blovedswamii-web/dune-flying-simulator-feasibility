@@ -2,7 +2,7 @@
 import { clamp, cos, hypot, max, min, sin, ss } from '../../core/util.js';
 import { S, ST, state } from '../../core/state.js';
 import { say } from '../../core/messages.js';
-import { P, fields, oreAt, wrap } from '../terrain.js';
+import { P, fields, hAt, oreAt, wrap } from '../terrain.js';
 import { onPad } from '../landing.js';
 import { strip } from '../runway.js';
 import { U, cam } from '../../core/renderer.js';
@@ -62,7 +62,7 @@ function dredgesTick(dt) {
     if (near < 1150 && !d.alarm && !f && d.st != 'gone') {
       d.alarm = 1;
       if (hypot(wrap(S.p.x - d.x), wrap(S.p.z - d.z)) < 7000)
-        say('Dredge ' + (d.i + 1) + ' reports tremors. O: call the lift frame');
+        say('Dredge ' + (d.i + 1) + ' reports tremors. O: call a Drover');
     }
     if (d.alarm && !f) {
       d.quiet = near < 1500 ? 100 : (d.quiet || 0) - dt;
@@ -241,7 +241,7 @@ export const force = {
   back: (h) => Object.assign(h, { st: 'retreating', t: 0, tgt: null, sure: 0 }),
 };
 /* The same start each time: dredge 1 at work, one adult 2 km away */
-export function encounter() {
+export function encounter(far0 = 2000) {
   const d = dredges[0];
   if (!d) return null;
   herd.length = pits.length = 0;
@@ -264,7 +264,7 @@ export function encounter() {
       b = { x, z };
     }
   }
-  const { s, ls, fr, seg, ...rest } = makeDredge(0);
+  const { s, fr, seg, ...rest } = makeDredge(0);
   Object.assign(d, rest, {
     fr,
     seg,
@@ -279,7 +279,8 @@ export function encounter() {
     intake: 1,
     feed: 0.8,
     set: 0,
-    lifter: null,
+    base: hAt(b.x, b.z),
+    y: hAt(b.x, b.z),
     wants: 0,
     hold: 0,
     founder: null,
@@ -289,7 +290,7 @@ export function encounter() {
     wary: 0,
     lost: false,
   });
-  const h = addHarrow('adult', d.x, d.z, 2000, 1);
+  const h = addHarrow('adult', d.x, d.z, far0, 1);
   if (h) {
     h.seed = 4;
     h.home = { x: h.x, z: h.z };

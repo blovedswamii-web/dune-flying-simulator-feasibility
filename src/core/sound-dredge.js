@@ -54,7 +54,6 @@ function make() {
     grind: nz('bandpass', 1500, 0.6, 0.8), // sand on steel
     belt: nz('bandpass', 380, 3, 0.7),
     fall: nz('highpass', 1900, 0.4),
-    lift: nz('lowpass', 330, 0.8),
   };
 }
 /* One short metal sound */
@@ -111,21 +110,13 @@ export function dredgeSound(dt) {
   s(V.grind.g.gain, d.feed * 0.13 * (1 + 0.4 * str));
   s(V.belt.g.gain, d.belt * 0.1 * (1 + 0.5 * sin(d.ba * 3.9)), 0.03);
   s(V.fall.g.gain, d.waste * 0.035);
-  const L = d.lifter;
-  s(
-    V.lift.g.gain,
-    L
-      ? (0.35 + 0.5 * L.ten) * ss(900, 60, Math.hypot(L.y - S.p.y, 40)) * (0.75 + 0.25 * sin(T * 2 + t * 38))
-      : 0,
-    0.03,
-  );
   // track shoes strike the ground one after the other
   hit += (Math.abs(d.v) * dt) / 0.7;
   if (hit > 1) {
     hit = 0;
     if (D < 900 && d.air < 0.1) clank(70 + Math.random() * 60, 0.16 + 0.12 * Math.random(), 0.35);
   }
-  creak -= dt * (0.5 + d.v + 2 * str + (L && L.q == 3 ? 4 : 0));
+  creak -= dt * (0.5 + d.v + 2 * str);
   if (creak < 0) {
     creak = 4 + Math.random() * 6;
     if (D < 1500) clank(38 + Math.random() * 22, 0.32, 1.9);

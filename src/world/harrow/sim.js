@@ -356,7 +356,8 @@ function approach(h, c, D, go, say) {
     !(p.air > 0.8) &&
     p.st != 'gone' &&
     p.st != 'lift' &&
-    !(p.lifter?.q >= 3 && p.lifter.q < 8);
+    !(p.hung && p.held > 0.25) &&
+    clearAt(p.x, p.z) > 0;
   if (food && !p.founder && D < R * 1.35 && err < 0.75) {
     // the beat of its fins turns the sand under the machine into a liquid
     p.founder = { h, t: 0, q: 0 };
@@ -365,7 +366,7 @@ function approach(h, c, D, go, say) {
     say?.(p);
   }
   if (h.prey && !food) {
-    h.prey = null; // the lift frame was faster
+    h.prey = null; // the Drover was faster
     h.rest = 100;
     return go('retreating');
   }

@@ -28,6 +28,7 @@
       <div><b id="vs">0</b><span>m/s climb</span></div>
       <div><b id="agl">0</b><span>m above ground</span></div>
     </div>
+    <div id="ops" hidden></div>
     <div id="msg" role="status"></div>
     <div id="bar" hidden>
       <button id="bcam">View</button><button id="btime">Time</button><button id="bland">Land</button
@@ -90,6 +91,9 @@
               <option value="air">In flight</option>
               <option value="dredge">Near a dredge</option>
               <option value="harrow">Harrow encounter</option>
+              <option value="liftA">Lift test A, planned</option>
+              <option value="liftB">Lift test B, rescue</option>
+              <option value="liftC">Lift test C, jammed clamp</option>
             </select></label
           >
           <label><input type="checkbox" id="assist" checked />Flight assist</label>
@@ -138,7 +142,9 @@
           <dt>X, N, B</dt>
           <dd>Flares, chase drone, sandstorm</dd>
           <dt>Y, O</dt>
-          <dd>Near a dredge: stop or start it, call the lift frame</dd>
+          <dd>Near a dredge: stop or start it, call a Drover to lift it</dd>
+          <dt>0, 1 to 4</dt>
+          <dd>Lift cameras, actions in the box on the left</dd>
           <dt>R, I</dt>
           <dd>Watch a harrow, harrow study panel (Tevaar)</dd>
           <dt>Drag, wheel</dt>

@@ -31,6 +31,7 @@ import './world/sea.js';
 import './world/carrier.js';
 import './world/dredge.js';
 import './world/harrow/manager.js';
+import './world/lift/draw.js';
 import './world/objects.js';
 import './world/time.js';
 import './core/post.js';
@@ -77,11 +78,31 @@ import { flareTick, popFlares } from './effects/flares.js';
 import { mix, tap } from './core/sound.js';
 import { callBandit, WP, blasts, launch, missiles, targets, weaponTick } from './game/weapons.js';
 import { crests, devils, sandTick } from './effects/sand.js';
-import { dredgeTick, dredges } from './world/dredge.js';
+import { dredgeTick, dredges, high } from './world/dredge.js';
 import { markAt } from './world/dredge/marks.js';
 import { callLift, history, order, stepDredge } from './world/dredge/sim.js';
 import { dredgeSound } from './core/sound-dredge.js';
 import { harrowSound } from './core/sound-harrow.js';
+import { liftSound } from './core/sound-lift.js';
+import {
+  buildFleet,
+  drovers,
+  loadFleet,
+  manage,
+  reset,
+  saveFleet,
+  send,
+  stepFleet,
+  storminess,
+  yards,
+} from './world/lift/fleet.js';
+import { buildLift, drawLift, liftInfo, misfit, nearF, nearFD } from './world/lift/draw.js';
+import { buildLarks, larks, stepLarks } from './world/lift/larks.js';
+import { cabin, door, evacuate, markZone, sleds, stepCrew, watchCrews, zone } from './world/lift/crew.js';
+import { LC } from './world/lift/config.js';
+import { needed, threat } from './world/lift/threat.js';
+import { log, radioTick } from './world/lift/radio.js';
+import { act, actions, eye, scenario } from './game/lift-study.js';
 import { CFG } from './world/harrow/config.js';
 import {
   addHarrow,
@@ -167,7 +188,18 @@ function advance(dt) {
     sprayTick(dt);
     carrierTick();
   } else {
+    if (state.playing && dt) {
+      manage(dt);
+      stepFleet(dt);
+      stepLarks(dt);
+      watchCrews();
+      stepCrew(dt);
+      radioTick(dt);
+    }
     dredgeTick(dt);
+    drawLift(state.playing ? dt : 0);
+    high.F = nearF;
+    high.D = nearFD;
     herdTick(dt);
     cityTick(dt);
   }
@@ -176,6 +208,7 @@ function advance(dt) {
   mix();
   dredgeSound(dt);
   harrowSound(dt);
+  liftSound(dt);
 }
 function frame(t) {
   requestAnimationFrame(frame);
@@ -222,6 +255,9 @@ async function boot(d) {
   findRunway(dredges);
   buildRunways();
   buildHerd();
+  buildFleet();
+  buildLarks();
+  buildLift();
   worlds.desert = scene.children.slice(had);
   worlds.sea = [...buildCarrier(), ...buildSea()];
   worlds.sea.forEach((o) => (o.visible = false));
@@ -238,6 +274,8 @@ async function boot(d) {
     s.f.forEach((f, i) => masts[i] && (masts[i].found = f));
     if (s.st) Object.assign(ST, s.st);
     loadHerd(s.hw);
+    loadFleet(s.lf);
+    buildLarks();
     S.p.y = max(S.p.y, gAt(S.p.x, S.p.z) + (S.landed ? 0 : 60));
   }
   if (!s) setKind(kind);
@@ -285,6 +323,32 @@ async function boot(d) {
       get focus() {
         return focus;
       },
+    },
+    lift: {
+      drovers,
+      yards,
+      larks,
+      sleds,
+      cabin,
+      zone,
+      door,
+      LC,
+      send,
+      reset,
+      threat,
+      needed,
+      evacuate,
+      markZone,
+      scenario,
+      actions,
+      act,
+      eye,
+      log,
+      misfit,
+      liftInfo,
+      saveFleet,
+      loadFleet,
+      storminess,
     },
     boxes,
     pads,
@@ -385,6 +449,7 @@ window.claude?.hot?.snapshot?.(() =>
           t: hour,
           f: masts.map((m) => m.found),
           hw: saveHerd(),
+          lf: saveFleet(),
           st: { x: ST.x, z: ST.z, r: ST.r, i: ST.i, on: ST.on, left: ST.left },
         },
       }

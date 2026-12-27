@@ -13,7 +13,7 @@ import { COL, many, yard } from './dredge/kit.js';
 import * as G from './dredge/model.js';
 import { initMarks, taken, upload, weather } from './dredge/marks.js';
 import { CUT, FULL, NAMES, callLift, history, local, makeDredge, order, stepDredge } from './dredge/sim.js';
-import { STAGES, makeLift, stepLift } from './dredge/lifter.js';
+import { STATES } from './lift/config.js';
 
 export const dredges = [];
 export { upload as uploadMarks };
@@ -42,10 +42,6 @@ export function buildDredge() {
   P.ram = many(G.linkGeo('ram'), n * G.DRUMS * 2);
   P.fan = many(G.fanGeo(2.8, 7, COL.steel), n * G.FANS.length);
   P.heap = many(G.heapGeo(), n * G.BINS.length);
-  P.lift = many(G.liftGeo(), n);
-  P.rotor = many(G.fanGeo(G.LIFT.r, 9, COL.dark), n * 6);
-  P.cable = many(G.linkGeo('cable'), n * 4);
-  P.clamp = many(G.clampGeo(), n * 4);
   // falling sand: at the three chutes, the four drums and off the tracks
   const fg = new THREE.PlaneGeometry(1, 1, 10, 14);
   fg.translate(0, -0.5, 0);
@@ -63,11 +59,6 @@ export function buildDredge() {
     for (const [x, z] of G.FRAMES) for (const t of [-7, 7]) add(x, z + t, 9.5, -3, 10);
     for (const x of [-20, -7, 7, 20]) add(x, -55, 7.5, -4, 11);
     add(0, 47, 6, 28, 37);
-    d.ls = Array.from({ length: 7 }, (_, i) => {
-      const o = { x: 0, z: 0, r: i ? 13 : 14, y: -1e4, b: 0, m: 'You hit the lift frame', i };
-      solids.push(o);
-      return o;
-    });
   }
   const t = new THREE.DepthTexture(1024, 1024, THREE.UnsignedIntType);
   dzRT = new THREE.WebGLRenderTarget(1024, 1024, { depthTexture: t, depthBuffer: true });
@@ -105,7 +96,7 @@ const link = (o, i, a, b, I) => {
     q0.setFromUnitVectors(Zed, d.divideScalar(l)),
     V3(1, 1, l),
   );
-  if (abs(d.y) < 0.97 && o != P.cable) {
+  if (abs(d.y) < 0.97) {
     // keep the part upright: turn it only about its side axis
     const yaw = Math.atan2(-d.x, -d.z),
       up = Math.asin(d.y);
@@ -127,13 +118,6 @@ export function dredgeTick(dt) {
   nearD = 1e9;
   dredges.forEach((d, i) => {
     if (dt && state.playing) {
-      if (d.wants == 2 && !d.lifter) {
-        d.lifter = makeLift(d);
-        d.wants = 3;
-        if (hypot(wrap(S.p.x - d.x), wrap(S.p.z - d.z)) < 4000)
-          say('A lift frame is on its way to the dredge');
-      }
-      if (d.lifter) stepLift(d, dt);
       stepDredge(d, dt);
     }
     draw(d, i, dt);
@@ -147,7 +131,7 @@ export function dredgeTick(dt) {
   const d = nearest;
   if (d && !d.seen && d.st != 'gone' && state.playing && !S.dead && nearD < 1100) {
     d.seen = true;
-    say('Fulgur dredge. Y: stop or start it. O: call the lift frame');
+    say('Fulgur dredge. Y: stop or start it. O: call a Drover');
   }
 }
 function draw(d, i, dt) {
@@ -156,7 +140,7 @@ function draw(d, i, dt) {
     X = cx + wrap(d.x - cx),
     Z = cz + wrap(d.z - cz),
     D = hypot(X - cx, Z - cz, d.y - cam.position.y),
-    L = d.lifter,
+    H = d.hung, // on the cables it is a free body
     close = D < 2600,
     lamps = d.pow * lerp(1, 0.25, ss(0, 0.25, U.uDay.value.y)),
     I = [0, lamps, d.warn, d.heat];
@@ -169,17 +153,8 @@ function draw(d, i, dt) {
   // the hull shakes a little while it digs
   const sh = calm ? 0 : (0.012 + 0.03 * d.warn) * d.drum * d.feed,
     T = U.uTime.value,
-    y = d.y + d.air + sh * sin(T * 31),
-    sw = L ? L.sw : 0;
-  pose(
-    m0,
-    X,
-    y,
-    Z,
-    d.pi * (1 - clamp(d.air / 6)) + sw + sh * 0.02 * sin(T * 23),
-    d.yaw,
-    d.ro * (1 - clamp(d.air / 6)) + sw * 0.6,
-  );
+    y = (H ? H.y : d.y) + sh * sin(T * 31);
+  pose(m0, X, y, Z, (H ? H.pi : d.pi) + sh * 0.02 * sin(T * 23), d.yaw, H ? H.ro : d.ro);
   P.hull.setMatrixAt(i, m0);
   P.hull.setInfo(i, ...I);
   P.detail.setMatrixAt(i, D < 1100 ? m0 : HIDE);
@@ -293,24 +268,17 @@ function draw(d, i, dt) {
     a0.set(x, yy, z).applyMatrix4(m0);
     const p = a0.clone(),
       h = max(1, p.y - hAt(p.x, p.z));
-    fl(k, pose(m1, p.x, p.y, p.z, 0, d.yaw, 0), w, h, d.waste * clamp(1 - d.air), 0);
+    fl(k, pose(m1, p.x, p.y, p.z, 0, d.yaw, 0), w, h, max(d.waste * clamp(1 - d.air), 0.8 * d.shed), 0);
   });
   for (let k = 0; k < 4; k++)
     fl(
       3 + k,
       pose(m1, 0, 3.4, 4.6, 0, 0, 0).premultiply(P.hood.getMatrixAt(i * 4 + k, m2) || m2),
       9,
-      5.2,
-      d.feed * 0.8,
+      d.air > 1 ? d.air + 4 : 5.2,
+      max(d.feed * 0.8, 0.75 * d.shed),
       1,
     );
-  if (L) lift(d, i, L, X, Z, m0);
-  else {
-    P.lift.setMatrixAt(i, HIDE);
-    for (let k = 0; k < 6; k++) P.rotor.setMatrixAt(i * 6 + k, HIDE);
-    for (let k = 0; k < 4; k++) (P.cable.setMatrixAt(i * 4 + k, HIDE), P.clamp.setMatrixAt(i * 4 + k, HIDE));
-    for (const o of d.ls) o.y = -1e4;
-  }
   for (const o of d.s) {
     const [lx, lz, b, t] = o.L;
     o.x = d.x + cy * lx + sy * lz;
@@ -330,52 +298,10 @@ function draw(d, i, dt) {
           (1 - ss(-0.05, 0.12, U.uDay.value.y)) *
           clamp(1 - d.air / 60),
   );
-  if (dt && D < 3200) dust(d, X, Z, y, dt, L);
+  if (dt && D < 3200) dust(d, X, Z, y, dt);
 }
-function lift(d, i, L, X, Z, hull) {
-  const cx = cam.position.x,
-    cz = cam.position.z,
-    lx = cx + wrap(L.x - cx),
-    lz = cz + wrap(L.z - cz),
-    m = pose(
-      new THREE.Matrix4(),
-      lx,
-      L.y,
-      lz,
-      clamp(L.q == 0 ? -0.1 * (1 - L.t / 46) : -L.v * 0.006, -0.12, 0.1),
-      L.yaw,
-      0.012 * sin(U.uTime.value * 0.7),
-    );
-  const I = [0, 1, 0.6, 0.6 + 0.4 * L.ten];
-  P.lift.setMatrixAt(i, m);
-  P.lift.setInfo(i, ...I);
-  G.ROTORS.forEach(([x, y, z], k) => {
-    P.rotor.setMatrixAt(i * 6 + k, pose(m1, x, y + 0.6, z, 0, L.ra * (k % 2 ? 1 : -1) + k, 0).premultiply(m));
-    P.rotor.setInfo(i * 6 + k, ...I);
-  });
-  G.LUGS.forEach(([x, z], k) => {
-    const a = V3(x, -2.6, z - 7).applyMatrix4(m),
-      t = V3(x, G.LUGY + 1, z).applyMatrix4(hull),
-      free = a.clone().setY(a.y - 2 - 32 * L.n),
-      j = L.q < 2 ? 0 : L.q < 7 ? (L.q == 2 ? ss(0, 5, L.t) : 1) : 1 - ss(0, 3, L.t),
-      b = free.lerp(t, j);
-    if (L.q < 3 || L.q > 6) b.x += sin(U.uTime.value * 0.8 + k) * 0.5 * L.n * (1 - j);
-    link(P.cable, i * 4 + k, a, b, I);
-    P.clamp.setMatrixAt(i * 4 + k, pose(m1, b.x, b.y - 0.4, b.z, 0, d.yaw, 0));
-    P.clamp.setInfo(i * 4 + k, ...I);
-  });
-  for (const o of d.ls) {
-    const [x, , z] = o.i ? G.ROTORS[o.i - 1] : [0, 0, 0],
-      c = cos(L.yaw),
-      s = sin(L.yaw);
-    o.x = L.x + c * x + s * z;
-    o.z = L.z - s * x + c * z;
-    o.b = L.y - 6;
-    o.y = L.y + 7;
-  }
-}
-/* Dust from the drums, tracks and chutes; exhaust; and the wash of the lift frame */
-function dust(d, X, Z, y, dt, L) {
+/* Dust from the drums, tracks and chutes; and exhaust */
+function dust(d, X, Z, y, dt) {
   const w = windAt(d.x, d.z, 10) * (1 + ST.near),
     at = (lx, lz) => [X + cos(d.yaw) * lx + sin(d.yaw) * lz, Z - sin(d.yaw) * lx + cos(d.yaw) * lz],
     r = Math.random,
@@ -426,37 +352,30 @@ function dust(d, X, Z, y, dt, L) {
       [x, z] = at(sx, sz);
     sand(x, y + 36, z, WIND.x * 8 * w, 4 + r() * 3, WIND.z * 8 * w, 5 + r() * 2, 4 + r() * 3);
   });
-  if (L) {
-    const h = L.y - hAt(d.x, d.z),
-      k = ss(170, 45, h) * (0.4 + 0.6 * L.ten);
-    emit('l', 95 * k, () => {
-      const a = r() * 6.283,
-        R = 26 + r() * 34,
-        x = cam.position.x + wrap(L.x - cam.position.x) + cos(a) * R,
-        z = cam.position.z + wrap(L.z - cam.position.z) + sin(a) * R,
-        v = 11 + r() * 13;
-      sand(
-        x,
-        hAt(x, z) + 1.5,
-        z,
-        cos(a) * v + WIND.x * 3,
-        1.4 + r() * 3.5,
-        sin(a) * v + WIND.z * 3,
-        4.5 + r() * 3,
-        11 + r() * 13,
-      );
-    });
-  }
 }
-/* Draws the nearest dredge from the sun: its shadow falls on itself, on the sand and on the lift frame's load */
+/* Draws the nearest dredge from the sun: its shadow falls on itself, on the sand and on what hangs below a Drover */
 const dv = V3();
+export const high = { F: null, D: 1e9 }; // the nearest Drover: it throws the largest shadow
 export function dredgeShadow(scene) {
-  const d = nearest;
+  const d = nearest,
+    F = high.F,
+    own = F && high.D < 6000 && (nearD > 6000 || high.D < nearD * 0.7); // a Drover alone
   U.uDzOn.value = 0;
-  if (!d || state.sea || nearD > 6000 || !dzRT) return;
+  if ((!d && !own) || state.sea || (nearD > 6000 && !own) || !dzRT) return;
   const s = U.uSun.value,
-    up = d.air / 2 + (d.lifter ? 26 : 0);
-  dv.set(d.vx, d.y + 12 + up, d.vz);
+    pair = F && d && hypot(F.vx1 - d.vx, F.vz1 - d.vz) < 420,
+    y = pair || own ? (pair ? (F.y + d.y) / 2 : F.y) : d.y + 12 + d.air / 2,
+    r = pair || own ? 200 : 125;
+  if (own && !pair) dv.set(F.vx1, y, F.vz1);
+  else dv.set(pair ? (d.vx + F.vx1) / 2 : d.vx, y, pair ? (d.vz + F.vz1) / 2 : d.vz);
+  // the shadow of something high falls far away: the box reaches down to the sand
+  const far = pair || own ? 700 + (y - hAt(dv.x, dv.z)) / max(s.y, 0.12) : 900;
+  if (dzCam.right != r || abs(dzCam.far - far) > 20) {
+    dzCam.left = dzCam.bottom = -r;
+    dzCam.right = dzCam.top = r;
+    dzCam.far = far;
+    dzCam.updateProjectionMatrix();
+  }
   dzCam.position.copy(dv).addScaledVector(s, 450);
   dzCam.up.set(0, abs(s.y) > 0.98 ? 0 : 1, abs(s.y) > 0.98 ? 1 : 0);
   dzCam.lookAt(dv);
@@ -508,7 +427,7 @@ export function surveyHud(g, w, h) {
   g.fillText('Dredge ' + (d.i + 1), x + 14, y + 20);
   g.textAlign = 'right';
   g.fillStyle = d.st == 'overload' ? '#ff9b7a' : '#ffcf8f';
-  g.fillText(d.lifter && d.lifter.q < 8 ? STAGES[d.lifter.q] : NAMES[d.st], x + 240, y + 20);
+  g.fillText(d.drover ? STATES[d.drover.st] : d.yard ? 'Safe in the yard' : NAMES[d.st], x + 240, y + 20);
   const rows = [
     ['Glass in the sand', Math.round(left * 34) + ' kg/t', left],
     ['Depth of deposit', (0.4 + left * CUT * 1.6).toFixed(1) + ' m', left],
@@ -534,6 +453,7 @@ export function surveyHud(g, w, h) {
   });
   g.restore();
 }
+export const extra = []; // other systems add their own squares
 export function placesHud(g, w, h, pr) {
   const D0 = strip(),
     L = [];
@@ -560,6 +480,7 @@ export function placesHud(g, w, h, pr) {
     }
   }
   if (b && !state.sea) L.push({ x: b.x, y: b.y + b.air + 75, z: b.z, n: 'Dredge', m: 500 });
+  L.push(...extra.flatMap((f) => f()));
   for (const p of L) {
     const x = S.p.x + wrap(p.x - S.p.x),
       z = S.p.z + wrap(p.z - S.p.z),
