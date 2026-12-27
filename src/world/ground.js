@@ -23,15 +23,17 @@ function ringGeo(hole) {
   return g;
 }
 const terrV = `precision highp float;precision highp sampler2D;uniform sampler2D uH,uN,uHd;uniform vec3 uLev,uCam;varying vec3 vW;
+uniform sampler2D uDf;uniform vec4 uDfC;vec2 dfT(vec2 p){vec2 q=p-uDfC.xy;q-=${P}.*floor(q/${P}.+.5);float m=max(abs(q.x),abs(q.y));if(uDfC.z<.5||m>2030.)return vec2(0.);return textureLod(uDf,(p/4.+.5)/1024.,0.).rg*(1.-smoothstep(1850.,2030.,m));}
 float hh(ivec2 i){return texelFetch(uH,i&${N - 1},0).r;}
 vec4 cw(float f){return vec4(((2.-f)*f-1.)*f,(3.*f-5.)*f*f+2.,((4.-3.*f)*f+1.)*f,(f-1.)*f*f)*.5;}
 float ht(vec2 p){p/=${CELL}.;vec2 b=floor(p);ivec2 i=ivec2(b);vec4 x=cw(p.x-b.x),y=cw(p.y-b.y);float s=0.;for(int q=0;q<4;q++){s+=y[q]*dot(x,vec4(hh(i+ivec2(-1,q-1)),hh(i+ivec2(0,q-1)),hh(i+ivec2(1,q-1)),hh(i+ivec2(2,q-1))));}return s;}
 void main(){vec2 g=position.xz;float e=max(abs(g.x),abs(g.y))/${GN / 2}.;g-=mod(g,2.)*smoothstep(.72,.93,e);vec2 p=uLev.xy+g*uLev.z;
  float y=ht(p),d=length(vec3(p.x,y,p.y)-uCam);if(d<1500.){float r=textureLod(uN,(p/${CELL}.+.5)/${N}.,0.).z;if(r>0.)y+=r*${HDA}.*textureLod(uHd,(p/4.+.5)/${HD}.,0.).r*(1.-smoothstep(900.,1500.,d));}
- vW=vec3(p.x,max(y,0.),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
+ y+=dfT(p).x;vW=vec3(p.x,max(y,0.),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
 const terrF =
   COMMON +
-  `uniform sampler2D uG,uMk,uHd,uCm;uniform float uNight;uniform vec4 uFd[2],uGlow[2];uniform float uGust;uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;
+  `uniform sampler2D uG,uMk,uHd,uCm;uniform float uNight;uniform vec4 uFd[2],uGlow[2];uniform float uGust;uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;uniform vec4 uHw;
+uniform sampler2D uDf;uniform vec4 uDfC;vec2 dfT(vec2 p){vec2 q=p-uDfC.xy;q-=P*floor(q/P+.5);float m=max(abs(q.x),abs(q.y));if(uDfC.z<.5||m>2030.)return vec2(0.);return textureLod(uDf,(p/4.+.5)/1024.,0.).rg*(1.-smoothstep(1850.,2030.,m));}
 vec2 fwP;float lodP;vec3 nl(vec2 p,float s){return textureLod(uNoise,p/s,max(lodP-log2(s),0.)).rgb;} // for use inside branches
 // Wind ripples: k = whole waves across the map, w = bend. Long slope to windward, short steep lee. Returns the crest.
 float rip(vec2 p,vec2 k,float w,float a,inout vec2 s){float c=dot(p,k)/P,fw=dot(abs(k),fwP)/P,f=1.-smoothstep(.12,.42,fw);if(f<=0.)return 0.;float x=fract(c+w),lee=smoothstep(.66,.78,x)*(1.-smoothstep(.92,1.,x));s+=normalize(k)*(.2-.78*lee)*a*f;return (smoothstep(.2,.68,x)*(1.-smoothstep(.7,.95,x))-.35)*f*min(a*6.,1.);}
@@ -39,12 +41,16 @@ vec3 sm(vec2 p,float s){return textureLod(uNoise,p/s,3.2).rgb;} // broad bends o
 // marks: r = pressed by tracks, g = dug, b = waste sand, a = fulgur taken
 vec4 mk(vec2 p){for(int i=0;i<2;i++){vec2 q=p-uFd[i].xy;q-=P*floor(q/P+.5);if(uFd[i].w>.5&&max(abs(q.x),abs(q.y))<510.)return texture2D(uMk,vec2((q.x/1024.+.5+float(i))*.5,q.y/1024.+.5));}return vec4(0.);}
 void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.xy;float D=length(vW-uCam);if(t.z>.01)s+=texture2D(uHd,(p/4.+.5)/${HD}.).gb*t.z*${HDA}.*(1.-smoothstep(900.,2600.,D));vec3 V=(uCam-vW)/D;
+ vec2 df=dfT(p);if(abs(df.x)+df.y>.004){float e=max(4.,D*.0016);s+=vec2(dfT(p+vec2(e,0.)).x-dfT(p-vec2(e,0.)).x,dfT(p+vec2(0.,e)).x-dfT(p-vec2(0.,e)).x)/(2.*e);}
  vec3 n0=normalize(vec3(-s.x,1.,-s.y));float sl=length(s),lh=t.w;
  fwP=fwidth(p);lodP=8.+log2(max(.5*(length(dFdx(p))+length(dFdy(p))),1e-4));vec3 q1=nz(p,2048.),q2=nz(p,256.),q3=nz(p,32.),q4=nz(p,4.);
  float rock=smoothstep(.02,.2,t.z)*smoothstep(.6,.85,sl+(q3.r-.5)*.25+(q2.g-.5)*.2);
  vec4 gd=texture2D(uG,p/P+.5/1024.);vec4 km=D<5000.?mk(p):vec4(0.);float sd=shD(uv),lit=1.-smoothstep(.5,4.5,sd);
  vec4 mc=uMaskM*vec4(vW,1.);vec2 mu=mc.xy*.5+.5;if(all(greaterThan(mu,vec2(0.)))&&all(lessThan(mu,vec2(1.))))lit*=1.-textureLod(uMask,mu,uMaskL).r*.95;
  lit*=stormSh(vW)*dzSh(vW,.0025);
+ // the moving ridge throws its own shadow: a short walk toward the sun over the disturbed ground
+ if(uHw.w>.5&&uSun.y<.75&&lit>.01){vec2 hq=p-uHw.xy;hq-=P*floor(hq/P+.5);if(length(hq)<uHw.z){vec2 sd2=uSun.xz/max(length(uSun.xz),1e-3);float tn=uSun.y/max(length(uSun.xz),1e-3),oc=0.;
+  for(int i=0;i<8;i++){float t=10.*pow(1.55,float(i))*(.8+.4*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584)))));vec2 pp=p+sd2*t;oc=max(oc,(texture2D(uN,(pp/${CELL}.+.5)/TN).w+dfT(pp).x-vW.y-t*tn-.6)/(1.+t*.035));}lit*=1.-smoothstep(0.,1.6,oc);}}
  vec3 col;
  if(lh<0.){ // brine
   float d=-lh,nf=1./(1.+D*.0012);vec2 w=(nz(p+uTime*vec2(1.6,.7),64.).rg+nz(p-uTime*vec2(.6,1.3),16.).gr*.7+nz(p+uTime*.7,4.).rg*.35-1.025)*.16*nf;
@@ -101,6 +107,11 @@ void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.
    sand=mix(sand,mix(vec3(.34,.165,.085),vec3(.225,.115,.072),q3.b),o*.72);
    if(D<160.)sand+=vec3(.5,.22,.09)*step(.965,textureLod(uNoise,p*1.3,0.).a)*o*(1.-smoothstep(20.,160.,D))*lit;}
   sand=mix(sand,sand*vec3(.70,.68,.67),km.g*.75);sand=mix(sand,vec3(.55,.43,.32)*(.86+.28*q3.r),clamp(km.b,0.,1.)*.8);sand*=1.-km.r*.22;
+  if(df.y>.01){ // fresh sand: darker, broken into lumps, and it runs down the slopes
+   float ch=clamp(df.y*(1.3+smoothstep(1200.,3000.,D)*.9),0.,1.)*(1.-rock);vec2 fd=s/max(sl,.05)*min(sl*2.2,1.)*(9.+D*.004);float f1=fract(uTime*.42),f2=fract(f1+.5),mxx=abs(f1*2.-1.),sz=D<900.?14.:60.;
+   float fl=mix(nl(p+fd*f1,sz).r,nl(p+fd*f2,sz).r,mxx),fg=mix(nl(p+fd*f1,sz*.27).g,nl(p+fd*f2,sz*.27).g,mxx);
+   sand=mix(sand,vec3(.375,.225,.125)*(.45+.75*fl+.4*fg),ch*.7);sand*=1.-.35*ch*smoothstep(.52,.36,fl)*(1.-smoothstep(1500.,5000.,D));
+   n=normalize(n+vec3(fl-.5,0.,fg-.5)*ch*.55*(1.-smoothstep(400.,2500.,D)));}
   float cr=smoothstep(10.,1.,lh+(q2.r-.5)*8.)*(1.-rock);sand=mix(sand,vec3(.70,.65,.57)*(.82+.3*q3.b),cr);
   if(rock>.01){float b;vec3 rc=rockA(vW,n0,b);{float mt=max(smoothstep(330.,760.,vW.y),smoothstep(9500.,7500.,length(p-uCity.xy)));float lm=dot(rc,vec3(.35,.45,.2));vec3 dk=mix(vec3(.125,.10,.088),vec3(.36,.275,.21),smoothstep(.06,.36,lm*.75+q2.r*.12))*(.72+.5*q3.g);dk=mix(dk,vec3(.09,.08,.076),smoothstep(.55,.72,q1.g)*.45);dk*=.72+.62*smoothstep(.3,.7,texture2D(uNoise,vec2(dot(p,vec2(.7,.7))/170.,vW.y/1900.)).r);rc=mix(rc,dk,mt*.94);}rc=mix(rc,vec3(.075,.068,.07)*(.6+.8*q3.r),gd.b*.85);rc=mix(rc,sand,smoothstep(.62,.42,sl)*.8*smoothstep(.3,.6,q2.r*.5+q3.g*.5));n=normalize(mix(n,bump(n0,vW,b,2.4/(1.+D*.0006)),rock));sand=mix(sand,rc,rock);}
   float along=dot(p,WD),acr=dot(p,vec2(-WD.y,WD.x));float st=texture2D(uNoise,vec2((along-uTime*17.)/420.,acr/46.)).r*texture2D(uNoise,vec2((along-uTime*11.)/150.,acr/19.)).g;

@@ -97,6 +97,8 @@ export function stepLift(d, dt) {
     // the load moves from the tracks to the cables before anything leaves the ground
     L.ten = ease(14);
     d.air = 1.4 * ss(0.55, 1, L.ten);
+    d.founder = null; // the cables hold it now
+    d.bury = Math.max(0, d.bury - dt * 1.2);
     if (L.t > 14) {
       d.st = 'lift';
       d.lx = d.x;
@@ -139,6 +141,7 @@ export function stepLift(d, dt) {
     L.yaw += dt * 0.02;
     if (k >= 1) {
       d.lifter = null;
+      if (d.founder || d.st == 'gone') return;
       d.wants = 0;
       d.store = 0;
       d.st = 'dormant';
@@ -147,7 +150,7 @@ export function stepLift(d, dt) {
       return;
     }
   }
-  if (L.q > 2 && L.q < 8) {
+  if (L.q > 2 && L.q < 8 && !d.founder) {
     // the load swings a little below the frame
     L.sv += (-L.sw * 0.32 - L.sv * 0.35 + L.v * 0.0011 * cos(L.t * 0.5) * L.ten) * dt;
     L.sw += L.sv * dt;

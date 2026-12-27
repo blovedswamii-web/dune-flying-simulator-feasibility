@@ -46,6 +46,9 @@ import { rumble } from '../core/sound-dredge.js';
 import { placesHud } from '../world/dredge.js';
 import { Hh, hc } from '../core/post.js';
 import { G, VREF, kick, wash } from './flight.js';
+import { harrowShake } from '../world/harrow/manager.js';
+import { thick } from '../effects/harrow-sand.js';
+import { studyHud, studyTick, watch, watchCam } from './harrow-study.js';
 import { zoom } from './input.js';
 
 export function pose(dt) {
@@ -323,6 +326,7 @@ export function camera(dt) {
           S.stall * 0.12 +
           ST.near * 0.07 +
           rumble() * 0.045 +
+          harrowShake() * 0.11 +
           (S.agl < 30 ? ss(40, 90, V / Q.vs) * 0.05 : 0);
   let fov = 62,
     near = 0.8;
@@ -432,18 +436,23 @@ export function camera(dt) {
       if (!state.playing) cam.lookAt(S.p);
     }
   }
-  cam.rotateX(sh * 0.12 * sin(T * 31));
-  cam.rotateZ(sh * 0.16 * sin(T * 27 + 2));
+  if (state.playing && watchCam(cam, dt, zoom)) {
+    fov = 52;
+    near = 1.5;
+  }
+  cam.rotateX((watch.on ? 0 : sh) * 0.12 * sin(T * 31));
+  cam.rotateZ((watch.on ? 0 : sh) * 0.16 * sin(T * 27 + 2));
   cam.fov += (fov - cam.fov) * (1 - exp(-dt * 3));
   cam.near = near;
   cam.updateProjectionMatrix();
   cam.updateMatrixWorld();
   U.uCam.value.copy(cam.position);
   dMat.uniforms.uPx.value = Hh / (2 * Math.tan((cam.fov * PI) / 360));
+  const cloud = state.sea ? 0 : 0.8 * thick(cam.position.x, cam.position.y, cam.position.z);
   $('dustveil').style.opacity =
-    state.playing && Q.heli
+    state.playing && Q.heli && cloud < 0.02
       ? ((S.haze || 0) * 0.26 * ss(60, 10, cam.position.y - pad(cam.position.x, cam.position.z))).toFixed(2)
-      : 0;
+      : cloud.toFixed(2);
   rings.forEach((b) => {
     const s = b.step * 2;
     b.material.uniforms.uLev.value.set(
@@ -575,6 +584,7 @@ export function drawHud(dt) {
   }
   armsHud(g, w, h, pr);
   placesHud(g, w, h, pr);
+  studyHud(g, pr);
   let B = null,
     bd = 1e9;
   for (const m of masts) {
@@ -637,6 +647,7 @@ export function drawHud(dt) {
     $('agl').textContent = Math.round(max(S.agl, 0));
     if (state.view == 1) Q.heli ? drawPanel(hd) : panorama(hd);
     tuningTick();
+    studyTick(0.1);
   }
 }
 function approachHud(g, cx, h, pr) {

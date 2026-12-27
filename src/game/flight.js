@@ -51,6 +51,9 @@ import { DN, dP, puff } from '../effects/dust.js';
 import { FN, fP } from '../effects/flares.js';
 import { ping, thump } from '../core/sound.js';
 import { shiftWorld } from '../effects/sand.js';
+import { harrowAir } from '../effects/harrow-sand.js';
+import { focus } from '../world/harrow/manager.js';
+import { touch } from '../world/harrow/body.js';
 import { topAt, wayOut } from './avoid.js';
 import { landHeli, resetOrni, stepOrni } from './ornithopter.js';
 
@@ -141,10 +144,17 @@ export function step(dt, I) {
   wind.y = clamp(wind.x * sx + wind.z * sz, -5, 6) * lo * 1.1;
   const T = U.uTime.value,
     sn = ST.near,
-    tb = (0.5 + 1.2 * lo + sn * 3.2) * (calm ? 0.3 : 1);
+    tb0 = (0.5 + 1.2 * lo + sn * 3.2) * (calm ? 0.3 : 1);
+  let tb = tb0;
   wind.multiplyScalar(1 + sn * (1.5 + 0.5 * sin(T * 0.9)));
   wind.y += 7 * ST.i * exp(-(((stormEdge() - 120) / 260) ** 2)) * (S.p.y < 1500 ? 1 : 0);
   wind.y += tb * 0.7 * sin(T * 2.3 + S.p.x * 0.01) * sin(T * 1.1 + S.p.z * 0.013);
+  const air = harrowAir(focus, S.p);
+  if (air) {
+    // a harrow that breaks out throws the air up with the sand
+    wind.y += air.up;
+    tb += calm ? 0.4 * air.rough : air.rough;
+  }
   if (state.sea) {
     // the face of the great wave pushes the air up
     const u = bigU(S.p.x, S.p.z),
@@ -638,6 +648,7 @@ function obstacles() {
     )
       return crash(o.m);
   if (!state.sea) {
+    if (touch(focus, S.p.x, S.p.y, S.p.z)) return crash('You hit the harrow');
     const hit = cityHit(S.p.x, S.p.y, S.p.z);
     if (hit) return crash(hit);
   }

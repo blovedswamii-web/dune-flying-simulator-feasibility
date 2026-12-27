@@ -12,6 +12,7 @@ import { toggleStorm } from '../world/storm.js';
 import { landMode } from './flight.js';
 import { resetOrni, toggleGear, toggleHover, toggleWingLock } from './ornithopter.js';
 import { toggleTuning } from './tuning-panel.js';
+import { toggleStudy, toggleWatch } from './harrow-study.js';
 import { nextMap, setMap } from './maps.js';
 import { go, pause } from './session.js';
 
@@ -53,6 +54,8 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyY' && !state.sea) orderNear();
   if (e.code == 'KeyO' && !state.sea) liftNear();
   if (e.code == 'KeyU') toggleTuning();
+  if (e.code == 'KeyI') toggleStudy();
+  if (e.code == 'KeyR') toggleWatch();
   if (!Q.heli) return;
   if (e.code == 'KeyH') toggleHover();
   if (e.code == 'KeyF') toggleWingLock();

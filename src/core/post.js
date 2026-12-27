@@ -1,4 +1,6 @@
 /* Post-processing and final image */
+import { harrowShadow } from '../world/harrow/body.js';
+import { sendGrains } from '../effects/harrow-sand.js';
 import * as THREE from 'three';
 import { $, V3, abs, calm, clamp, hypot, max, min, ss } from './util.js';
 import { S, ST, state } from './state.js';
@@ -66,6 +68,8 @@ export function renderFrame() {
   U.uMaskM.value.multiplyMatrices(maskCam.projectionMatrix, maskCam.matrixWorldInverse);
   const vis = craft.visible;
   dredgeShadow();
+  harrowShadow();
+  sendGrains();
   cityView();
   R.setClearColor(0, 1);
   // the craft alone, from the sun, gives its ground shadow

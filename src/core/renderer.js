@@ -79,6 +79,12 @@ export const U = {
   uDzM: { value: new THREE.Matrix4() },
   uDzOn: { value: 0 },
   uGust: { value: 0.3 },
+  uDf: { value: null }, // ground moved by a harrow: height, disturbance
+  uDfC: { value: new THREE.Vector4() }, // middle of that layer, on
+  uHw: { value: new THREE.Vector4(0, 0, 0, 0) }, // the harrow near the surface: place, reach, on
+  uHz: { value: null }, // its shadow depth
+  uHzM: { value: new THREE.Matrix4() },
+  uHzOn: { value: 0 },
   uNoise: { value: noiseTex },
   uSky: { value: skyRT.texture },
   uSun: { value: V3(0, 1, 0) },
@@ -141,7 +147,10 @@ float dzS0(vec3 w,float bias){if(uDzOn<.5)return 1.;vec4 q=uDzM*vec4(w,1.);vec3 
 // shadows inside the capital
 float cySh(vec3 w){if(uCity.w<.5||max(abs(w.x-uCity.x),abs(w.z-uCity.y))>3600.)return 1.;vec4 q=uCsM*vec4(w-vec3(uCity.x,0.,uCity.y),1.);vec3 s=q.xyz*.5+.5;if(any(lessThan(s,vec3(0.)))||any(greaterThan(s,vec3(1.))))return 1.;float r=0.,a=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));mat2 m=mat2(cos(a),sin(a),-sin(a),cos(a));
  for(int i=0;i<6;i++){float b=float(i)*2.4;r+=step(s.z-.00012,textureLod(uCs,s.xy+m*vec2(cos(b),sin(b))*sqrt((float(i)+.5)/6.)*.00042,0.).r);}return r/6.;}
-float dzSh(vec3 w,float bias){return dzS0(w,bias)*cySh(w+vec3(0.,.7,0.));}
+uniform sampler2D uHz;uniform mat4 uHzM;uniform float uHzOn;
+float hwSh(vec3 w){if(uHzOn<.5)return 1.;vec4 q=uHzM*vec4(w,1.);vec3 s=q.xyz*.5+.5;if(any(lessThan(s,vec3(0.)))||any(greaterThan(s,vec3(1.))))return 1.;float r=0.,a=6.2832*fract(52.9829*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+ for(int i=0;i<6;i++){float b=float(i)*2.4+a;r+=step(s.z-.0016,textureLod(uHz,s.xy+vec2(cos(b),sin(b))*sqrt((float(i)+.5)/6.)*.0028,0.).r);}return r/6.;}
+float dzSh(vec3 w,float bias){return dzS0(w,bias)*cySh(w+vec3(0.,.7,0.))*hwSh(w);}
 vec3 nz(vec2 p,float s){return texture2D(uNoise,p/s).rgb;}
 vec3 rockA(vec3 w,vec3 n,out float b){vec3 a=abs(n);a/=a.x+a.y+a.z;
  float t=nz(w.zy,128.).r*a.x+nz(w.xy,128.).r*a.z+nz(w.xz,128.).r*a.y,f=nz(w.zy,16.).g*a.x+nz(w.xy,16.).g*a.z+nz(w.xz,16.).g*a.y;

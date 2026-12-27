@@ -5,6 +5,7 @@ import { Q } from '../aircraft/data.js';
 import { nearDredge, parkCold } from './flight.js';
 import { say } from '../core/messages.js';
 import { cam } from '../core/renderer.js';
+import { startEncounter } from './harrow-study.js';
 import { AC, sound } from '../core/sound.js';
 
 function ui(p) {
@@ -18,6 +19,7 @@ export function go() {
     say('Hold Space to start the Sirocco');
   }
   if (first && !state.sea && !window.SWTEST && $('from').value == 'dredge') nearDredge();
+  if (first && !state.sea && !window.SWTEST && $('from').value == 'harrow') startEncounter();
   first = false;
   $('fromL').hidden = true; // only the first flight has a choice of start
   sound();

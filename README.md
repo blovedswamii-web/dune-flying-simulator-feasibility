@@ -10,6 +10,10 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 
 ![A fulgur dredge at work](docs/dredge.jpg)
 
+| A harrow breaks out beside a dredge | Its ridge moves through the sand |
+|---|---|
+| ![A harrow in a cloud of dust behind a dredge](docs/harrow.jpg) | ![A moving ridge of sand at sunset](docs/wake.jpg) |
+
 | Vael, the floating stone of Orrin | The F-22A with its afterburner |
 |---|---|
 | ![Vael above the sea](docs/vael.jpg) | ![The F-22A with its afterburner lit](docs/f22.jpg) |
@@ -48,6 +52,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Meridane:** the capital, inside the basin. It has a citadel 1,200 m long, state halls around a plaza, dense housing, a military base, industry, sealed water stores, a wall that joins the cliffs, three gates and 17 landing pads. Its street shadows follow the sun.
 - **Flight assist:** climbs over ground and roofs ahead, and turns away when a climb is not enough.
 - **Dredges:** two mining machines, 120 m long, on eight crawlers. They dig fulgur (glass that lightning makes in the sand), wash it, fill their bins and leave a trench, tracks and waste ridges. A lift frame with six rotors carries a full dredge to new ground.
+- **Harrows:** original burrowing animals, 170 m to 1,050 m long, that swim below the deep sand. Each has a wide flat body, a plough-shaped head and a comb of tines. They hear tremors, not aircraft in the air. A harrow raises a real, moving ridge in the ground and leaves a wake. It eats fulgur: the beat of its fins makes the sand liquid below a dredge, and it rakes the glass out of the sand beside the wreck.
 - **Day and night:** the sun moves all the time. One day takes 48 minutes; you can change this in the menu.
 - **Desert:** crescent, long, cross and star dunes, gravel plains, dry channels, mesas, arches and basalt.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
@@ -91,6 +96,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | J / K / L | Cannon / missile / next target |
 | X / N / B | Flares / chase drone / sandstorm (Tevaar only) |
 | Y / O | Near a dredge: stop or start it / call the lift frame |
+| R / I | Watch a harrow / harrow study panel (Tevaar) |
 | Mouse | Drag to look, wheel to zoom |
 
 A gamepad or a joystick also works in principle, but neither is tested.
@@ -124,6 +130,16 @@ Release the keys and the jet lowers its nose and builds speed at full power. To 
 
 The flight assist climbs over high ground and the great wave, but it does not avoid buildings.
 
+## The harrow encounter
+
+In the menu, set **Start** to **Harrow encounter**. Or push I during a flight, then select **Start encounter**. You can start it again at any time, without a page reload.
+
+One dredge works and one adult harrow waits 2 km away. The harrow hears the dredge, follows it, breaks out beside it and dives again. This takes about two and a half minutes. Push R to watch. To save the dredge, call the lift frame (O near the dredge) in the first 40 seconds. After the warning it is too late.
+
+The study panel can add harrows, force each kind of behaviour, show the path, tremors and habitat, and change speed, depth, ground movement, dust and size. The fixed values are in `src/world/harrow/config.js`.
+
+A harrow cannot enter rock, the city or the landing pads. If you park on deep sand, you get a warning long before it arrives. Take off to escape.
+
 ## Files
 
 | Path | Contents |
@@ -134,6 +150,7 @@ The flight assist climbs over high ground and the great wave, but it does not av
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
 | `src/world/city/` | Meridane: street plan, architecture, stone material |
 | `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground, lift frame |
+| `src/world/harrow/` | The harrows: behaviour, hearing, habitat, body, moving ground |
 | `src/aircraft/` | The F-35B, the F-22A and the flight data |
 | `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |
 | `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco), weapons, input, cameras and instruments |
@@ -168,4 +185,4 @@ Flight, landing, storm and weapon checks pass in a simulated browser. The Sirocc
 
 ## Credits
 
-Saltwind is an independent project. Its worlds, city, machines, the floating stone Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines, the harrows, the floating stone Vael and the Sirocco are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

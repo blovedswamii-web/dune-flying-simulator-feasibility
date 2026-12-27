@@ -345,3 +345,61 @@ h2 {
 #menu .row {
   margin-bottom: 20px;
 }
+
+#study {
+  position: fixed;
+  right: 16px;
+  top: 48px;
+  width: 248px;
+  max-height: calc(100vh - 170px);
+  overflow: auto;
+  background: #101214e0;
+  border-radius: 6px;
+  padding: 12px 14px;
+  font-size: 13px;
+  z-index: 5;
+}
+#study button {
+  background: #2a2d30;
+  border: 0;
+  border-radius: 5px;
+  width: 100%;
+  padding: 6px 4px;
+  margin-top: 6px;
+  font-size: 13px;
+}
+#study .g {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 0 6px;
+}
+#study label {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  margin-top: 6px;
+}
+#study label.c {
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+}
+#study input[type='range'] {
+  grid-column: 1 / -1;
+  width: 100%;
+  accent-color: #d9942f;
+}
+#study canvas {
+  margin-top: 8px;
+}
+#study canvas[hidden] {
+  display: none;
+}
+#study pre {
+  margin: 10px 0 0;
+  font-size: 11px;
+  line-height: 1.45;
+  white-space: pre-wrap;
+}
+
+#menu:not([hidden]) ~ #study {
+  display: none !important;
+}

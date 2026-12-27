@@ -57,7 +57,7 @@ void main(){vec3 n=normalize(vN),k=normalize(vK),V=uCam-vW;float D=length(V);V/=
  else if(m==8){a=mix(vec3(.30,.11,.045),vec3(.15,.07,.05),n3);a*=.6+.8*n2;ro=.45;float s=step(.93,textureLod(uNoise,q*1.1+floor(V.xz*9.)*.13,0.).a);e=uSunE*s*.05*fd;}
  else if(m==9){a=vec3(.12,.04,.02);e=vec3(9.,3.,.5)*max(vI.z*step(.5,fract(uTime*1.3)),vI.y*.16);}
  float du=up*(m==3||m==5||m==8||m==7?.15:.75)*smoothstep(.25,.6,n1*.6+n2*.5);a=mix(a,vec3(.43,.30,.19),du);ro=mix(ro,.95,du);me*=1.-du;
- vec2 sp=(vW.xz/8.+.5)/TN;float up2=vW.y-texture2D(uN,sp).w,lit=(1.-smoothstep(0.,6.,shD(sp)-max(up2,0.)))*stormSh(vW)*dzSh(vW+n*.35,.0011);
+ vec2 sp=(vW.xz/16.+.5)/TN;float up2=vW.y-texture2D(uN,sp).w,lit=(1.-smoothstep(0.,6.,shD(sp)-max(up2,0.)))*stormSh(vW)*dzSh(vW+n*.35,.0011);
  float nl=max(dot(n,uSun),0.),nv=max(dot(n,V),.05);vec3 h=normalize(V+uSun);float r2=ro*ro;r2*=r2;float nh=max(dot(n,h),0.),d=nh*nh*(r2-1.)+1.,sp2=r2/(3.14*d*d)*.25/max(nl+nv*.5,.25);
  vec3 f0=mix(vec3(.04),a*1.5,me),F=f0+(1.-f0)*pow(1.-max(dot(h,V),0.),5.);
  // light from the sand below reaches the underside; the space under the hull stays dark

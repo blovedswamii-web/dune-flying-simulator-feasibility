@@ -30,6 +30,7 @@ import './effects/sand.js';
 import './world/sea.js';
 import './world/carrier.js';
 import './world/dredge.js';
+import './world/harrow/manager.js';
 import './world/objects.js';
 import './world/time.js';
 import './core/post.js';
@@ -80,6 +81,26 @@ import { dredgeTick, dredges } from './world/dredge.js';
 import { markAt } from './world/dredge/marks.js';
 import { callLift, history, order, stepDredge } from './world/dredge/sim.js';
 import { dredgeSound } from './core/sound-dredge.js';
+import { harrowSound } from './core/sound-harrow.js';
+import { CFG } from './world/harrow/config.js';
+import {
+  addHarrow,
+  buildHerd,
+  encounter,
+  focus,
+  force,
+  herd,
+  herdTick,
+  loadHerd,
+  saveHerd,
+} from './world/harrow/manager.js';
+import { churnAt, pits, shiftAt, win } from './world/harrow/shift.js';
+import { clearAt } from './world/harrow/habitat.js';
+import { sources } from './world/harrow/tremor.js';
+import { along, layPath, moveHarrow, rise } from './world/harrow/sim.js';
+import { info as bodyInfo, touch } from './world/harrow/body.js';
+import { load as grains, pools } from './effects/harrow-sand.js';
+import { startEncounter, watch } from './game/harrow-study.js';
 import { cityHit, cityTick } from './world/city.js';
 import { boxes, chunks } from './world/city/kit.js';
 import { pads } from './world/city/layout.js';
@@ -147,12 +168,14 @@ function advance(dt) {
     carrierTick();
   } else {
     dredgeTick(dt);
+    herdTick(dt);
     cityTick(dt);
   }
   sandTick(dt);
   vortexTick(dt);
   mix();
   dredgeSound(dt);
+  harrowSound(dt);
 }
 function frame(t) {
   requestAnimationFrame(frame);
@@ -198,6 +221,7 @@ async function boot(d) {
   buildObjects();
   findRunway(dredges);
   buildRunways();
+  buildHerd();
   worlds.desert = scene.children.slice(had);
   worlds.sea = [...buildCarrier(), ...buildSea()];
   worlds.sea.forEach((o) => (o.visible = false));
@@ -213,6 +237,7 @@ async function boot(d) {
     setKind(KIND[s.k] ? s.k : kind);
     s.f.forEach((f, i) => masts[i] && (masts[i].found = f));
     if (s.st) Object.assign(ST, s.st);
+    loadHerd(s.hw);
     S.p.y = max(S.p.y, gAt(S.p.x, S.p.z) + (S.landed ? 0 : 60));
   }
   if (!s) setKind(kind);
@@ -233,6 +258,34 @@ async function boot(d) {
   window.SW = {
     city,
     dredges,
+    harrow: {
+      herd,
+      CFG,
+      addHarrow,
+      encounter,
+      startEncounter,
+      force,
+      pits,
+      shiftAt,
+      churnAt,
+      win,
+      clearAt,
+      sources,
+      along,
+      layPath,
+      moveHarrow,
+      rise,
+      touch,
+      grains,
+      pools,
+      bodyInfo,
+      watch,
+      saveHerd,
+      loadHerd,
+      get focus() {
+        return focus;
+      },
+    },
     boxes,
     pads,
     chunks,
@@ -331,6 +384,7 @@ window.claude?.hot?.snapshot?.(() =>
           map: state.sea ? 'sea' : 'desert',
           t: hour,
           f: masts.map((m) => m.found),
+          hw: saveHerd(),
           st: { x: ST.x, z: ST.z, r: ST.r, i: ST.i, on: ST.on, left: ST.left },
         },
       }

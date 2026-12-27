@@ -8,7 +8,9 @@ import { U, cam, scene } from '../core/renderer.js';
 import { dMat } from './dust.js';
 import { SMN, blasts, bul, missiles, smP, targets } from '../game/weapons.js';
 
+export const movers = []; // other systems that keep positions near the player
 export function shiftWorld(k, o) {
+  for (const f of movers) f(k, o);
   for (let i = 0; i < CN; i++) cP[i * 3 + k] += o;
   for (let i = 0; i < SMN; i++) smP[i * 3 + k] += o;
   const c = 'xyz'[k];

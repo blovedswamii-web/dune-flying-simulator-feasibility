@@ -17,6 +17,8 @@ export const NAMES = {
   overload: 'Overloaded',
   shutdown: 'Shutting down',
   lift: 'In the lift frame',
+  founder: 'Sinking',
+  gone: 'Wreck',
 };
 const cut = new Set(); // terrain cells that are already dug
 let seed = 5;
@@ -65,6 +67,12 @@ export function makeDredge(i) {
     dig: 0,
     lifter: null,
     hold: 0,
+    founder: null, // {h, t}: a harrow has made the sand below it liquid
+    bury: 0, // depth below the surface of the sand
+    tipA: 0,
+    tipB: 0,
+    alarm: 0, // it hears a harrow: the drums stop
+    wary: 0, // seconds to wait after the other dredge was lost
   };
   d.yaw = Math.atan2(-(f.x - d.x), -(f.z - d.z)) + 0.9;
   d.go = aim(d);
@@ -110,6 +118,7 @@ function set(d, s) {
 }
 /* The player's order: stop, or start again */
 export function order(d) {
+  if (d.founder) return 'The dredge does not answer';
   if (d.st == 'lift') return 'The lift frame has it';
   if (d.st == 'dormant' || d.st == 'shutdown') {
     d.hold = 0;
@@ -121,12 +130,56 @@ export function order(d) {
   return 'Dredge: shutting down';
 }
 export function callLift(d) {
+  if (d.founder) return 'Too late: the dredge is sinking';
   if (d.st == 'lift') return 'The lift frame is already here';
   d.wants = 1;
   if (d.st != 'dormant' && d.st != 'shutdown') set(d, 'shutdown');
   return 'Lift frame called. The dredge shuts down first';
 }
+/* How strongly the machine shakes the ground, 0-1 */
+export const shaking = (d) =>
+  d.st == 'gone' || d.air > 0.5 || (d.founder && d.founder.t > 16)
+    ? 0
+    : 0.62 * d.drum * (0.3 + 0.7 * d.feed) + 0.2 * d.pow + 0.18 * clamp(d.v / SPEED.extract);
+/* The sand no longer carries it. It loses its grip, tilts, and goes down; each system stops at its own rate */
+function founder(d, dt) {
+  const f = d.founder;
+  f.t += dt;
+  if (d.st != 'founder') set(d, 'founder');
+  d.wants = 0;
+  if (d.lifter && d.lifter.q < 3) Object.assign(d.lifter, { q: 8, t: 0 }); // the lift frame gives up and climbs away
+  to(d, 'pow', f.t > 13 ? 0 : 1, 9, 5, dt);
+  to(d, 'drum', 0, 11, 9, dt);
+  to(d, 'belt', f.t > 9 ? 0 : 1, 6, 9, dt);
+  to(d, 'wash', 0, 14, 20, dt);
+  to(d, 'warn', f.t > 17 ? 0 : 1, 0.5, 2, dt);
+  to(d, 'heat', 0, 18, 30, dt);
+  d.v = Math.max(0, d.v - 0.12 * dt);
+  d.w *= exp(-dt * 0.2);
+  d.yaw += (d.w + 0.004 * f.q * sin(f.t * 0.7)) * dt;
+  d.feed *= exp(-dt * 0.2);
+  d.waste *= exp(-dt * 0.1);
+  d.load *= exp(-dt * 0.1);
+  d.rate = 0;
+  d.da += d.drum * 1.15 * dt;
+  d.ba += d.belt * 2.6 * dt;
+  d.fa += (0.4 + 5 * d.pow) * d.pow * dt;
+  // f.q grows while the harrow is near: first the sand gives way, then the whole weight goes
+  f.q = clamp(f.q + dt / 26);
+  const a = f.dir - d.yaw;
+  d.tipA = lerp(d.tipA, 0.44 * f.q * cos(a), 1 - exp(-dt * 0.4));
+  d.tipB = lerp(d.tipB, 0.46 * f.q * sin(a) + 0.05 * f.q * sin(f.t * 0.9), 1 - exp(-dt * 0.4));
+  d.bury += dt * (0.18 * f.q + (f.eat ? 1.1 : 0));
+  suspension(d, dt);
+  d.pi += d.tipA * dt * 0.55;
+  d.ro += d.tipB * dt * 0.55;
+  if (d.bury > 19 && f.t > 24) set(d, 'gone'); // a wreck, half in the sand
+}
 export function stepDredge(d, dt, quiet) {
+  if (d.wary > 0) d.wary -= dt;
+  if ((d.alarm || d.wary > 0) && !d.founder && /transit|extract|overload/.test(d.st)) set(d, 'shutdown');
+  if (d.st == 'gone') return void (d.t += dt);
+  if (d.founder && d.st != 'lift') return founder(d, dt);
   d.t += dt;
   const storm = quiet ? 0 : ST.i * ss(300, -300, hypot(wrap(d.x - ST.x), wrap(d.z - ST.z)) - ST.r),
     on = d.st == 'extract' || d.st == 'overload',
@@ -204,7 +257,7 @@ export function stepDredge(d, dt, quiet) {
   else if (d.st == 'shutdown' && d.t > 38 && d.v < 0.01) set(d, 'dormant');
   else if (d.st == 'dormant' && !quiet) {
     if (d.wants && d.t > 3) d.wants = 2; // the lift frame takes over
-    if (!d.wants && !d.hold && d.t > 14) set(d, 'startup');
+    if (!d.wants && !d.hold && !d.alarm && !(d.wary > 0) && d.t > 14) set(d, 'startup');
   }
   suspension(d, dt, storm);
   if (d.air <= 0.01) trail(d, s);
@@ -234,14 +287,14 @@ function suspension(d, dt) {
     pi = Math.atan((G[0] + G[1] - G[2] - G[3]) / 2 / (FRAMES[2][1] - FRAMES[0][1])),
     ro = Math.atan((G[1] + G[3] - G[0] - G[2]) / 2 / (2 * FRAMES[1][0])),
     q = d.set ? 1 - exp(-dt * 0.55) : 1,
-    sink = 0.34 * (1 - clamp(d.air / 1.5)); // the tracks press into the sand
+    sink = 0.34 * (1 - clamp(d.air / 1.5)) + d.bury; // the tracks press into the sand
   d.base = y;
   d.y = lerp(d.y, y - sink, q);
   d.pi = lerp(d.pi, pi, q);
   d.ro = lerp(d.ro, ro, q);
   for (const f of d.fr) f.y = d.set ? lerp(f.y, f.g - sink, k) : f.g - sink;
   d.seg.forEach((g, i) => {
-    const t = hAt(...local(d, (i - 1.5) * DRUM.w * 1.01, DRUM.z - 2));
+    const t = hAt(...local(d, (i - 1.5) * DRUM.w * 1.01, DRUM.z - 2)) - d.bury;
     g.y = d.set ? lerp(g.y, t, 1 - exp(-dt * 0.9)) : t;
   });
   d.set = 1;

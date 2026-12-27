@@ -145,7 +145,7 @@ export function dredgeTick(dt) {
   if (dt && state.playing) weather(dt, min(w, 3));
   upload(dt || 0.3);
   const d = nearest;
-  if (d && !d.seen && state.playing && !S.dead && nearD < 1100) {
+  if (d && !d.seen && d.st != 'gone' && state.playing && !S.dead && nearD < 1100) {
     d.seen = true;
     say('Fulgur dredge. Y: stop or start it. O: call the lift frame');
   }
@@ -322,7 +322,13 @@ function draw(d, i, dt) {
     d.x,
     d.z,
     0,
-    state.sea ? 0 : 0.55 * lamps * lamps * (1 - ss(-0.05, 0.12, U.uDay.value.y)) * clamp(1 - d.air / 60),
+    state.sea
+      ? 0
+      : (d.st == 'gone' ? 0 : 0.55) *
+          lamps *
+          lamps *
+          (1 - ss(-0.05, 0.12, U.uDay.value.y)) *
+          clamp(1 - d.air / 60),
   );
   if (dt && D < 3200) dust(d, X, Z, y, dt, L);
 }
@@ -380,6 +386,7 @@ function dust(d, X, Z, y, dt, L) {
         f();
       }
     };
+  if (d.st == 'gone') return;
   if (d.air < 0.5) {
     emit('a', 26 * d.feed, () => {
       const [x, z] = at((r() - 0.5) * 54, -60 + r() * 7);
@@ -547,7 +554,7 @@ export function placesHud(g, w, h, pr) {
     bd = 1e9;
   for (const d of dredges) {
     const D = hypot(wrap(d.x - S.p.x), wrap(d.z - S.p.z));
-    if (D < bd) {
+    if (D < bd && d.st != 'gone') {
       bd = D;
       b = d;
     }

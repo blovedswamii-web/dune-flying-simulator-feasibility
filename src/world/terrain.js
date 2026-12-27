@@ -288,8 +288,11 @@ const fracture = (x, z) => {
 export const at = (A, i, j) => A[(j & (N - 1)) * N + (i & (N - 1))];
 /* Set to the sea's height function while the ocean world is active */
 export const alt = { h: null };
-export function hAt(x, z) {
-  if (alt.h) return alt.h(x, z);
+/* Ground that a harrow moves, added to the terrain. Set by harrow/shift.js */
+export const dyn = { h: null };
+export const hAt = (x, z) => (alt.h ? alt.h(x, z) : hBase(x, z) + (dyn.h ? dyn.h(x, z) : 0));
+/* The terrain alone */
+export function hBase(x, z) {
   // Catmull-Rom plus the fine rock, the same as the vertex shader
   const u = x / CELL,
     v = z / CELL,
