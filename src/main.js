@@ -64,7 +64,7 @@ import { buildObjects } from './world/objects.js';
 import { setTime, tod } from './world/time.js';
 import { Hh, W, renderFrame, resize } from './core/post.js';
 import { callStorm, stormTick, toggleStorm } from './world/storm.js';
-import { landMode, spawn, step } from './game/flight.js';
+import { landMode, spawn, step, toggleGlide } from './game/flight.js';
 import { go, pause } from './game/session.js';
 import { input, nextTime, nextView } from './game/input.js';
 import { camera, drawHud, pose } from './game/view.js';
@@ -111,7 +111,7 @@ function advance(dt) {
     S.ias = 60;
     S.eff = S.pow;
     I.fold = 0;
-    S.tuck = 0;
+    S.tuck = S.jt = S.gld = 0;
   }
   pose(dt);
   camera(dt);
@@ -238,6 +238,7 @@ async function boot(d) {
     blades,
     wingState,
     callBandit,
+    toggleGlide,
     ST,
     callStorm,
     toggleStorm,

@@ -153,14 +153,14 @@ export function mix() {
   s(au.wind.g.gain, clamp(V / 120 / Q.vs) ** 1.6 * 0.5);
   const m = S.amp,
     j = Q.jet ? 1 : 0;
-  s(au.beat.g.gain, j * (S.ab * 1.3 + S.eff * 0.35));
+  s(au.beat.g.gain, j * (S.ab * 1.3 + S.eff * 0.35) + (S.jt || 0) * 0.8);
   s(au.swish.g.gain, 0);
-  s(au.jet.g.gain, j * (0.12 + S.eff * 0.55 + S.ab * 0.6));
+  s(au.jet.g.gain, j * (0.12 + S.eff * 0.55 + S.ab * 0.6) + (S.jt || 0) * 0.45);
   s(au.jet.b.frequency, 260 + S.eff * 700);
   s(au.fan.o.frequency, 300 + S.hm * 1500 * (0.6 + 0.4 * min(S.eff, 1)));
   s(au.fan.g.gain, j * S.hm * 0.035);
   s(au.thr.o.frequency, max(1, S.hz * 2));
-  s(au.thr.d.gain, m * 0.75);
+  s(au.thr.d.gain, m * 0.75 * (1 - (S.gld || 0)));
   s(au.thr.g.gain, m * 0.75);
   s(au.thr.b.frequency, 130 + (S.eff || 0) * 170);
   s(au.tur.o.frequency, 95 + (S.eff || 0) * 120);

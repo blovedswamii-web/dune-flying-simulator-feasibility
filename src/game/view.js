@@ -29,7 +29,7 @@ import { onPad, pad, stormEdge } from '../world/landing.js';
 import { strip } from '../world/runway.js';
 import { rings } from '../world/ground.js';
 import { NAV, craft, pilots, sunL } from '../aircraft/parts.js';
-import { body2, canP, fins, tur } from '../aircraft/sirocco.js';
+import { body2, canP, fins, legs2, setJet, tur } from '../aircraft/sirocco.js';
 import { poseBlades } from '../aircraft/blades.js';
 import { fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
 import { jet4 } from '../aircraft/f22.js';
@@ -203,6 +203,17 @@ function poseJet(dt) {
 }
 function poseSirocco(dt) {
   poseBlades(dt);
+  setJet(S.jt || 0, S.eff);
+  // on uneven ground each leg reaches for the surface below its foot
+  legs2.forEach((l) => {
+    let d = 0;
+    if (S.landed && state.playing) {
+      const f = tv.set(l.foot.x, -Q.foot, l.foot.z).applyQuaternion(S.q);
+      d = clamp(pad(S.p.x + f.x, S.p.z + f.z) - (S.p.y + f.y), -0.4, 0.4);
+    }
+    l.reach = lerp(l.reach || 0, d, 1 - exp(-dt * 6));
+    l.position.y += l.reach;
+  });
   fins.forEach((g, i) =>
     g.quaternion.setFromAxisAngle(g.ax, clamp(-I.yaw * 0.45 + (i ? 1 : -1) * I.pitch * 0.3, -0.5, 0.5)),
   );

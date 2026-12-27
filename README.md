@@ -47,7 +47,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Dredges:** two giant mining machines that move across the sand.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
 - **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
-- **Aircraft:** the Sirocco, a black combat ornithopter shaped like a dragonfly, with four slim blades on each side that beat as one wave; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
+- **Aircraft:** the Sirocco, an armoured, insect-like gunship with a segmented canopy, four jointed wings on each side, jointed legs and a jet booster; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
 
@@ -59,7 +59,8 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | A / D | Bank left / right |
 | Q / E | Yaw left / right |
 | ↑ / ↓ | Power up / down |
-| Space | Hold for full power (jets: afterburner) |
+| Space | Sirocco: jet boost. Jets: afterburner |
+| H | Sirocco: lock the wings and glide |
 | G | Landing mode on / off |
 | F | Sirocco: hold to close the blades and dive |
 | F + S | Jets: hold for post-stall flight |
@@ -80,7 +81,7 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 
 **To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other two aircraft hover, then hold ↓. Leave before the great wave arrives.
 
-**How the Sirocco flies:** like a helicopter. It leans to move: W to go forward, S to brake and then go backward, A and D to slide or turn, Q and E to turn on the spot. ↑ and ↓ climb and descend. Release the keys and it holds its speed and height. The blades fan out to brake, close behind the body in a dive (F), and fold on the ground.
+**How the Sirocco flies:** like a helicopter. It leans to move: W to go forward, S to brake and then go backward, A and D to slide or turn, Q and E to turn on the spot. ↑ and ↓ climb and descend. Release the keys and it holds its speed and height. The blades fan out to brake, close behind the body in a dive (F), and fold on the ground. Space lights the jet booster for high speed. H locks the wings for a glide: W for more speed, S to stretch it.
 
 **Post-stall moves (jets, below about 800 km/h):**
 

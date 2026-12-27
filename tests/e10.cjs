@@ -20,4 +20,9 @@ require('./util.cjs')([
 ['b_topd',air+"lift(1900,55);run(1);K.KeyF=1;run(3);near([0,16,3],55);return S.tuck"],
 ['b_wave',air+"lift(900);run(4);near([-12,4,9],48);return 1"],
 ['b_cock',air+"lift(900,40);run(2);SW.view(1);document.getElementById('hud').style.opacity=1;for(let i=0;i<30;i++){run(.05);SW.drawHud(.05)}return 1"],
-['b_park',"SW.view(0);const s=SW.station;S.dead=0;for(const k in K)K[k]=0;S.p.set(s.x,s.y+2.6,s.z);S.v.set(0,0,0);S.q.set(0,0,0,1);S.mode=0;S.landed=true;run(6);near([-9,5,14],52);return st()"]]);
+['b_park',"SW.view(0);const s=SW.station;S.dead=0;for(const k in K)K[k]=0;S.p.set(s.x,s.y+2.6,s.z);S.v.set(0,0,0);S.q.set(0,0,0,1);S.mode=0;S.landed=true;run(6);near([-9,5,14],52);return st()"],
+['b_glide',air+"lift(1500,55);run(1);SW.toggleGlide();const y0=S.p.y,p0=S.p.clone();const a=[];for(let i=0;i<5;i++){run(4);a.push([Math.round(S.v.length()*3.6),+S.v.y.toFixed(1)])}const r=-Math.hypot(S.v.x,S.v.z)/S.v.y;near([-9,6,13],55);const g=S.glide;return{a,ratio:+r.toFixed(1),g}"],
+['b_boost',air+"lift(1200,40);run(1);K.Space=1;const a=[];for(let i=0;i<5;i++){run(3);a.push(Math.round(S.v.length()*3.6))}near([-9,4,15],52);const j=S.jt;K.Space=0;return{a,j,y:S.p.y|0,pit:pit()}"],
+['b_low2',air+"const o=[];for(const h of[0,1.6,3.1,4.7]){lift(260,50);S.p.x=2000;S.p.z=9000;S.p.y=SW.hAt(2000,9000)+140;S.q.setFromAxisAngle(new V(0,1,0),h);S.v.set(0,0,-50).applyQuaternion(S.q);K.Space=1;let mn=1e9,mx=0;run(35,()=>{mn=Math.min(mn,S.agl);mx=Math.max(mx,S.v.length()*3.6)});K.Space=0;o.push([mn|0,mx|0,S.dead?msg():0])}return o"],
+['b_leg',"const s=SW.station;S.dead=0;for(const k in K)K[k]=0;S.glide=false;S.p.set(s.x,s.y+2.6,s.z);S.v.set(0,0,0);S.q.set(0,0,0,1);S.mode=0;S.landed=true;run(6);near([-7,-1,-10],42);return st()"],
+['b_side2',air+"document.getElementById('hud').style.opacity=0;lift(900);run(3);near([-15,1,0],50);return 1"]]);

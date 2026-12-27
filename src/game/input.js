@@ -8,7 +8,7 @@ import { WP, callBandit, launch, nextTgt } from './weapons.js';
 import { TIMES, setTime, tod } from '../world/time.js';
 import { hud } from '../core/post.js';
 import { toggleStorm } from '../world/storm.js';
-import { landMode } from './flight.js';
+import { landMode, toggleGlide } from './flight.js';
 import { nextMap, setMap } from './maps.js';
 import { go, pause } from './session.js';
 
@@ -39,6 +39,7 @@ addEventListener('keydown', (e) => {
   if (e.code == 'KeyK') launch();
   if (e.code == 'KeyL') nextTgt();
   if (e.code == 'KeyN') callBandit();
+  if (e.code == 'KeyH') toggleGlide();
 });
 addEventListener('keyup', (e) => (K[e.code] = 0));
 addEventListener('blur', () => {

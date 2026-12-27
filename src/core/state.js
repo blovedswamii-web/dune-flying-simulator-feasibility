@@ -36,6 +36,8 @@ export const S = {
   safe: null,
 };
 S.tuck = 0;
+S.jt = S.gld = 0; // Sirocco: jet boost, glide
+S.glide = false;
 S.ctl = V3();
 S.hz = 0;
 S.hov = 0;

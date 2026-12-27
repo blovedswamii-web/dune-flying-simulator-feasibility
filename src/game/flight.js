@@ -72,7 +72,8 @@ export function spawn() {
   S.pow = Q.jet ? 0.55 : 0.42;
   S.landed = false;
   S.hold = S.hs = S.hy = null;
-  S.ps = S.psT = S.flare = S.tuck = 0;
+  S.ps = S.psT = S.flare = S.tuck = S.jt = S.gld = 0;
+  S.glide = false;
   S.out = S.mode = S.hm = S.th = 0;
   S.effC = S.pow;
 }
@@ -299,6 +300,14 @@ export function step(dt, I) {
   /* The Sirocco in the air: a helicopter. The blades push along the body's own up direction,
      so it must lean to move: nose down to go, nose up to stop, bank to slide or turn. */
   let ha = null;
+  const canGlide = Q.heli && !S.mode && !S.landed;
+  if (S.glide && (!canGlide || I.boost > 0.3 || S.col > 0 || V < 21)) {
+    S.glide = false;
+    S.hs = S.hy = null;
+    if (canGlide) say('Wings beat again');
+  }
+  S.gld = lerp(S.gld || 0, S.glide ? 1 : 0, 1 - exp(-dt * 4));
+  if (!Q.heli) S.jt = 0;
   if (Q.heli) {
     const sy = sin(yaw),
       cy = cos(yaw),
@@ -318,8 +327,12 @@ export function step(dt, I) {
     }
     // stick: attitude. Hands off: it leans as much as it must to keep the speed
     let pT;
-    const top = lerp(0.6, 0.78, I.boost);
-    if (tk > 0.3) {
+    const top = lerp(0.6, 0.42, I.boost); // the jet does the work: less lean
+    if (S.glide && tk < 0.3) {
+      // wings locked: nose down for speed, nose up to stretch the flight
+      pT = I.pitch * 0.42 - 0.1;
+      S.hs = null;
+    } else if (tk > 0.3) {
       pT = -0.98 + I.pitch * 0.45;
       S.hs = null;
       S.hy = null;
@@ -328,9 +341,11 @@ export function step(dt, I) {
       if (vf < -11 && pT > 0) pT = -0.06;
       S.hs = abs(vf) < 5 ? 0 : vf;
     } else {
-      if (I.boost > 0.3) S.hs += 7 * dt;
       const need = clamp((S.hs - vf) * 0.55 + 6.2e-4 * af0 * abs(af0), -5, 5.6);
       pT = -Math.atan(need / G);
+      // on the jet it flies almost level, and afterwards it settles at a speed that the wings can hold
+      if (I.boost > 0.3) S.hs = min(vf, 72);
+      pT = lerp(pT, -0.09, ss(0, 0.5, S.jt || 0));
     }
     // collective: climb and descent. It keeps the height when you let go, and climbs over high ground
     const esc = A ? clamp(Math.tan(clamp(S.tfa, 0, 1.2)) * max(vf, 0), 0, 16) : 0;
@@ -340,6 +355,10 @@ export function step(dt, I) {
         : col < 0
           ? max(15 * col, -(1 + 0.28 * max(S.agl, 0)))
           : clamp((S.hy - S.p.y) * 0.6, -4, 4);
+    if (S.glide) {
+      vt = clamp(Math.tan(pit) * vf, -30, 12);
+      S.hy = S.p.y;
+    }
     if (S.out > 0) vt = max(vt, 5);
     if (esc > 0.3 && tk < 0.3) {
       vt = max(vt, esc + 1.5);
@@ -352,9 +371,16 @@ export function step(dt, I) {
     if (S.landed && S.mode == 0) T = 0;
     if (!S.mode) S.th = lerp(S.th, T, 1 - exp(-dt * 7)); // landing mode sets its own thrust
     if (hm < 0.02 || S.mode != 1) S.effC = lerp(S.effC, S.th / (2.3 * MASS * G), 1 - exp(-dt * 5));
-    F.addScaledVector(up, S.th * free * pulse);
+    F.addScaledVector(up, S.th * free * (1 + (pulse - 1) * (1 - S.gld)));
+    // jet boost: pushes along the nose, and cuts out when the ground rises too steeply
+    S.jt = lerp(
+      S.jt || 0,
+      I.boost * (1 - tk) * free * ss(14, 8, esc) * (S.landed ? 0 : 1),
+      1 - exp(-dt * 2.6),
+    );
+    F.addScaledVector(fw, S.jt * 12 * W);
     // the blades' own drag, much less when they are folded back
-    F.addScaledVector(air, -W * (lerp(6.2e-4, 1.5e-4, tk) * V + 0.02));
+    F.addScaledVector(air, -W * (lerp(6.2e-4, 1.5e-4, max(tk, S.gld * 0.8)) * V + 0.02 * (1 - 0.6 * S.gld)));
     const rv = 0.32 + 0.9 * fast; // it slides sideways at low speed and tracks its nose at high speed
     F.x -= cy * vr * rv * W;
     F.z += sy * vr * rv * W;
@@ -753,4 +779,16 @@ function crash(t) {
   $('fade').style.opacity = 1;
   S.v.set(0, 0, 0);
   S.mode = S.hm = 0;
+}
+export function toggleGlide() {
+  if (!Q.heli) return say('Only the Sirocco glides with locked wings');
+  if (S.glide) {
+    S.glide = false;
+    S.hs = S.hy = null;
+    return say('Wings beat again');
+  }
+  if (S.landed || S.mode) return say('Fly first, then glide');
+  if (S.ias < 28) return say('Too slow to glide. Reach 100 km/h first');
+  S.glide = true;
+  say('Gliding, wings locked. Push H or ↑ to beat again');
 }
