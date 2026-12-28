@@ -2,9 +2,9 @@
    No drawing and no sound here. Lengths in metres, times in seconds */
 import { PI, abs, clamp, cos, exp, floor, hypot, lerp, max, min, sin, ss } from '../../core/util.js';
 import { P, hBase, oreAt, wrap } from '../terrain.js';
-import { CFG, HALF_H, HALF_W, KINDS, LEN, SENSE } from './config.js';
+import { CFG, HALF_H, HALF_W, KINDS, LEN, MOVE, SAND, SENSE } from './config.js';
 import { ahead, clearAt, plan } from './habitat.js';
-import { loudest, sources } from './tremor.js';
+import { heard, loudest, sources } from './tremor.js';
 import { pits } from './shift.js';
 
 export const STATES = {
@@ -21,6 +21,7 @@ export const STATES = {
 };
 const STEP = 4; // the path keeps one point for each 4 m
 let ids = 0;
+export const countFrom = (n) => (ids = n);
 export function makeHarrow(kind, x, z, seed, size = 1, len = 0) {
   let r = (seed * 48271) % 2147483647 || 1;
   const rand = () => (r = (r * 16807) % 2147483647) / 2147483647,
@@ -28,7 +29,7 @@ export function makeHarrow(kind, x, z, seed, size = 1, len = 0) {
   for (let i = 0; i < 4; i++) rand();
   const L = len || lerp(...c.L, rand()) * size,
     k = L / LEN,
-    n = Math.ceil(L / STEP) + 80;
+    n = Math.ceil(L / STEP) + 80; // a ring: the path never grows
   const h = {
     id: ++ids,
     seed: seed % 997,
@@ -71,7 +72,7 @@ export function makeHarrow(kind, x, z, seed, size = 1, len = 0) {
     part: 0,
     ai: rand() * 0.2,
     eaten: 0,
-    ridge: Array.from({ length: 34 }, () => ({ x: 0, z: 0, a: 0, m: 0, o: 0, w: 1, s: 0 })),
+    ridge: Array.from({ length: 34 }, () => ({ x: 0, z: 0, a: 0, b: 0, o: 0, w: 1, s: 0, dip: 0 })),
   };
   layPath(h);
   return h;
@@ -125,7 +126,7 @@ const key = (A, t) => {
 export const wide = (t) => key(WID, t),
   high = (t) => key(TOP, t);
 
-const turnR = (h) => h.W * 7;
+export const turnR = (h) => h.W * MOVE.turn;
 const wrapA = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 export const bearing = (h, x, z) => wrapA(Math.atan2(-wrap(x - h.x), -wrap(z - h.z)) - h.yaw);
 export const away = (h, o) => hypot(wrap(o.x - h.x), wrap(o.z - h.z));
@@ -134,7 +135,7 @@ export const away = (h, o) => hypot(wrap(o.x - h.x), wrap(o.z - h.z));
 export function moveHarrow(h, dt) {
   const c = KINDS[h.kind],
     big = Math.sqrt(1 / max(h.k, 0.4));
-  h.v += clamp(h.vWant * CFG.speed - h.v, -0.5 * big * dt, 0.42 * big * dt);
+  h.v += clamp(h.vWant * CFG.speed - h.v, -MOVE.brake * big * dt, MOVE.acc * big * dt);
   const wm = h.v / turnR(h),
     sway = 0.1 * wm * sin(h.dist / (h.L * 0.32)) * (h.br ? 0 : 1);
   h.w += clamp(clamp((h.turn || 0) * 0.12, -wm, wm) + sway - h.w, -wm * 0.45 * dt, wm * 0.45 * dt);
@@ -152,9 +153,18 @@ export function moveHarrow(h, dt) {
         hBase(h.x, h.z + r) +
         hBase(h.x, h.z - r)) /
       6;
+    // valleys ahead: it goes deeper before its back would be free
+    let low = 1e9;
+    for (const q of [0, 0.7, 1.6, 2.8, 4.2]) low = min(low, hBase(h.x + fx * h.W * q, h.z + fz * h.W * q));
+    h.low = low - h.Hh - 5 * h.k;
   }
   h.g = lerp(h.g, h.gw, 1 - exp((-dt * h.v) / (h.W * 1.2)));
   const y0 = h.y;
+  // the mouth opens before the head is through the sand, widest in the middle of the pass
+  const wantO = h.br
+    ? ss(0.16, 0.36, h.br.q || 0) * (1 - ss(0.55, 0.72, h.br.q || 0)) * (h.br.feed ? 1 : 0.6)
+    : 0;
+  h.open = (h.open || 0) + clamp(wantO - (h.open || 0), -0.12 * dt, 0.2 * dt);
   if (h.br) {
     const b = h.br,
       q = clamp((h.dist - b.s) / b.L);
@@ -166,7 +176,11 @@ export function moveHarrow(h, dt) {
       h.dd = 0;
     }
   } else {
-    const goal = clamp((h.depWant * CFG.depth - h.dep) * 0.2, -h.v * 0.2, h.v * 0.2);
+    const goal = clamp(
+      (max(CFG.cover ? CFG.cover + h.Hh : h.depWant * CFG.depth, h.g - h.low) - h.dep) * 0.2,
+      -h.v * 0.2,
+      h.v * 0.2,
+    );
     h.dd += clamp(goal - h.dd, -0.4 * dt, 0.4 * dt);
     h.dep += h.dd * dt;
     h.y = h.g - h.dep + 2.4 * h.k * sin(h.dist / (h.L * 0.45));
@@ -194,39 +208,59 @@ export function moveHarrow(h, dt) {
 }
 
 /* What the animal does to the ground above it */
-const o0 = { x: 0, y: 0, z: 0 };
+const o0 = { x: 0, y: 0, z: 0 },
+  thin = (c, k) => 1 - ss(SAND.near, SAND.deep, c / k);
+export const LAG = 1 / 20; // the ground is drawn one field step late, so the body is too
 export function readRidge(h) {
   const n = h.ridge.length,
-    lead = 3,
-    sp = clamp(h.v / 11, 0.35, 1.5);
+    lead = 4,
+    push = SAND.lift * h.k * (0.25 + 0.75 * ss(0, 15, h.v)) * CFG.shift,
+    cx = cos(h.yaw),
+    cz = -sin(h.yaw),
+    slow = (h.dipI = ((h.dipI || 0) + 1) % 4);
   for (let i = 0; i < n; i++) {
     const q = h.ridge[i],
-      s = ((i - lead) / (n - 1 - lead)) * h.L,
+      w = h.k * 52,
+      s = i < lead ? (-(lead - i) / lead) * 2.7 * w : ((i - lead) / (n - 1 - lead)) * h.L,
       t = clamp(s / h.L);
+    // in front of the head the pressure runs along its heading
+    along(h, max(s, 0), o0);
     if (s < 0) {
-      // the pressure wave in front of the head
-      along(h, 0, o0);
-      o0.x += sin(h.yaw) * s * 1.9;
-      o0.z += cos(h.yaw) * s * 1.9;
-    } else along(h, s, o0);
+      o0.x += sin(h.yaw) * s;
+      o0.z += cos(h.yaw) * s;
+    }
     const top = o0.y + high(t) * h.k,
-      over = (i % 2 ? h.over : (h.over = hBase(o0.x, o0.z))) - top, // sand above the back
-      thin = exp(-max(over, 0) / (20 * h.k)),
-      front = s < 0 ? 1 + 0.75 * (s / (0.1 * h.L)) : 1;
+      over = (i % 2 ? h.over : (h.over = hBase(o0.x, o0.z))) - top; // sand above the back
     q.x = o0.x;
     q.z = o0.z;
     q.s = s;
     q.w = h.k * (wide(t) * 0.62 + 20);
-    q.m = 19 * h.k * thin * sp * CFG.shift;
     q.a =
-      q.m *
-      (0.35 + 0.65 * (wide(t) / HALF_W)) *
-      max(front, 0) *
-      ss(1, 0.86, t) *
-      (0.9 + 0.14 * sin((h.dist - s) * 0.019 + h.seed));
-    q.o = ss(6 * h.k, -9 * h.k, over);
+      push *
+      thin(over, h.k) *
+      (0.6 + 0.4 * (wide(t) / HALF_W)) *
+      (0.92 + 0.12 * sin((h.dist - s) * 0.019 + h.seed));
+    q.o = s < -0.4 * w ? 0 : ss(5 * h.k, -9 * h.k, over);
     q.over = over;
+    // the trench depends on how near the thick part of the body was when it passed here
+    q.b = min(push * thin(h.over - o0.y - h.Hh, h.k) * SAND.trench, SAND.trenchMax * h.k);
+    if (i % 4 == slow) {
+      const nx = cx,
+        nz = cz;
+      q.dip = (hBase(o0.x + nx * w, o0.z + nz * w) - hBase(o0.x - nx * w, o0.z - nz * w)) / (2 * w);
+    }
   }
+}
+/* Writes the wake into the log, one point for each 16 m of the tail */
+export function trailOf(h, leave) {
+  const st = 16 * max(h.k, 0.6);
+  if (h.dist - (h.left ?? -1e9) < st) return;
+  h.left = h.dist;
+  along(h, h.L * 0.95, o0);
+  const g = hBase(o0.x, o0.z),
+    push = SAND.lift * h.k * (0.25 + 0.75 * ss(0, 15, h.v)) * CFG.shift,
+    b = min(push * thin(g - o0.y - h.Hh, h.k) * SAND.trench, SAND.trenchMax * h.k);
+  leave(h.id, o0.x, o0.z, h.k * (wide(0.95) * 0.62 + 20) * 1.15, b);
 }
 
 /* ---- decisions: 5 each second ---- */
@@ -243,10 +277,19 @@ export function think(h, dt, say) {
   h.rest = max(0, h.rest - dt);
   h.bask -= dt;
   // listening: confidence grows slowly and only with a steady rhythm
-  const L = h.rest > 0 || h.br ? null : loudest(h.x, h.z, SENSE.far);
+  let L = h.rest > 0 || h.br ? null : loudest(h.x, h.z, SENSE.far);
   h.hears = L;
-  if (L && L.q > SENSE.hear * (h.sure > 0.2 ? 0.7 : 1)) {
-    h.sure = min(1, h.sure + L.q * SENSE.gain * dt);
+  // it changes to another source only when that one stays stronger for some seconds
+  if (L && h.tgt && L.s.id != h.tgt.id && sources.has(h.tgt.id)) {
+    h.cand = h.cand?.id == L.s.id ? h.cand : { id: L.s.id, t: 0 };
+    h.cand.t += dt;
+    if (h.cand.t < SENSE.hold) L = heard(sources.get(h.tgt.id), h.x, h.z);
+  } else h.cand = null;
+  const come = /investigating|approaching/.test(h.st),
+    need = come ? SENSE.off : SENSE.hear;
+  if (L && L.q > need) {
+    const top = come || L.q > SENSE.on ? 1 : 0.5; // a faint beat makes it curious, no more
+    if (h.sure < top) h.sure = min(top, h.sure + L.q * SENSE.gain * dt);
     if (h.sure > 0.25) {
       // the direction is right long before the distance is
       const e = (1 - h.sure) * 420;
@@ -271,11 +314,11 @@ export function think(h, dt, say) {
     h.depWant = c.roam;
     if (!h.way || away(h, h.way) < turnR(h) * 1.2) h.way = roam(h);
     if (h.sure > 0.3) go('detecting');
-    else if (h.bask < 60) h.depWant = lerp(c.roam, 40 * h.k, ss(60, 20, h.bask));
+    else if (h.bask < 60) h.depWant = lerp(c.roam, 33 * h.k, ss(60, 20, h.bask));
     if (h.bask < 0) {
       h.bask = 160 + h.rand() * 260;
       if (clearAt(h.x, h.z) > h.L * 0.9 && h.dep < 60 * h.k)
-        rise(h, h.rand() < 0.4 ? 40 : 8 + h.rand() * 14, 0);
+        rise(h, h.rand() < 0.2 ? 40 : 2 + h.rand() * 8, 0); // mostly some plates, seldom more
       else if (h.rand() < 0.12) go('dormant');
     }
   } else if (h.st == 'detecting') {
@@ -337,7 +380,7 @@ function approach(h, c, D, go, say) {
     err = abs(bearing(h, h.tgt.x, h.tgt.z)),
     R = 310 * h.k;
   h.vWant = lerp(c.vm * 0.9, c.v * 1.2, ss(1.8 * R, R, D)) * ss(2.2, 0.8, err * 0.6);
-  h.depWant = lerp(52, 36, ss(1100, 500, D)) * h.k;
+  h.depWant = lerp(43, 30, ss(1400, 700, D)) * h.k;
   // too near to turn onto it: swim out first, then come round again
   if (D < near && err > 0.75) h.out = 1;
   if (D > near * 1.35) h.out = 0;
@@ -362,7 +405,7 @@ function approach(h, c, D, go, say) {
     // the beat of its fins turns the sand under the machine into a liquid
     p.founder = { h, t: 0, q: 0 };
     h.prey = p;
-    pits.push({ x: p.x, z: p.z, r: max(82, 74 * h.k), d: 0, want: 11 * h.k, h, t: 0 });
+    pits.push({ id: 'd' + h.id, x: p.x, z: p.z, r: max(82, 74 * h.k), d: 0, want: 11 * h.k, h, t: 0 });
     say?.(p);
   }
   if (h.prey && !food) {

@@ -1,0 +1,4 @@
+// Time of each part of the ground step, for one adult and for one ancient animal near the surface
+const pre="SW.go();const X=SW.harrow;ST.left=9999;const d=SW.dredges[0];const far=()=>{S.landed=true;S.dead=0;S.p.set(((d.x+900)%32768+32768)%32768,900,((d.z+900)%32768+32768)%32768);S.v.set(0,0,0)};const go=(h,t)=>{for(let i=0;i<t*20;i++){far();h.rest=999;SW.advance(1/20);if(i%60==0)SW.renderFrame()}};SW.dredges.forEach(q=>q.hold=1);X.CFG.cover=9;";
+require('./util.cjs')([['pf_adult',pre+"const h=X.encounter();go(h,14);return{ms:X.win.ms,part:X.win.part,kb:X.win.kb|0,cells:X.win.cells,coarse:X.win.coarse}"],
+['pf_old',pre+"X.CFG.cover=22;X.herd.length=0;const h=X.addHarrow('ancient',d.x,d.z,1800);go(h,14);return{ms:X.win.ms,part:X.win.part,kb:X.win.kb|0,cells:X.win.cells,coarse:X.win.coarse}"]]);

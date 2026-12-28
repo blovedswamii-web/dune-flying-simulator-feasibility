@@ -2,19 +2,33 @@
 import { clamp, cos, hypot, max, min, sin, ss } from '../../core/util.js';
 import { S, ST, state } from '../../core/state.js';
 import { say } from '../../core/messages.js';
-import { P, fields, hAt, oreAt, wrap } from '../terrain.js';
+import { P, fields, hAt, hBase, oreAt, wrap } from '../terrain.js';
 import { onPad } from '../landing.js';
 import { strip } from '../runway.js';
 import { U, cam } from '../../core/renderer.js';
 import { Q } from '../../aircraft/data.js';
 import { dredges } from '../dredge.js';
 import { makeDredge, shaking } from '../dredge/sim.js';
-import { CFG, HERD, KINDS } from './config.js';
+import { CFG, HERD, KINDS, SENSE } from './config.js';
 import { buildHabitat, clearAt } from './habitat.js';
 import { sources, tremor } from './tremor.js';
-import { away, findHome, layPath, makeHarrow, moveHarrow, readRidge, rise, think } from './sim.js';
-import { clearShift, keepPit, pits, shiftTick } from './shift.js';
+import {
+  LAG,
+  away,
+  countFrom,
+  findHome,
+  layPath,
+  makeHarrow,
+  moveHarrow,
+  readRidge,
+  rise,
+  think,
+  trailOf,
+} from './sim.js';
+import { blend, clearShift, keepPit, leave, pits, shiftTick, trails, wideTick, win } from './shift.js';
 import { drawHarrow } from './body.js';
+import { clearHoles, holeTick } from './opening.js';
+import { buildWalls, drawWalls } from './pit-wall.js';
 import { clearGrains, harrowSand, scrapBurst } from '../../effects/harrow-sand.js';
 
 export const herd = [];
@@ -26,6 +40,7 @@ for (let i = 0; i < 5; i++) rand();
 const scars = []; // places where the ground was broken open
 export function buildHerd() {
   buildHabitat(strip());
+  buildWalls();
   for (const k of HERD) {
     const p = findHome(rand, herd, fields, 52 * (KINDS[k].L[0] / 420));
     if (p) herd.push(makeHarrow(k, p.x, p.z, 100 + herd.length * 37));
@@ -35,7 +50,7 @@ export function buildHerd() {
 let thud = 0,
   wasDown = true;
 function listen(dt) {
-  dredges.forEach((d, i) => tremor('dredge' + i, d.x, d.z, shaking(d), 0.95, 1, 1900, d));
+  dredges.forEach((d, i) => tremor('dredge' + i, d.x, d.z, shaking(d), 0.95, 1, SENSE.range, d));
   thud *= Math.exp(-dt * 0.12);
   if (S.landed && !wasDown) thud = 0.35 * clamp((S.sink || 1) / 2, 0.5, 1.4);
   wasDown = S.landed;
@@ -86,56 +101,130 @@ function dredgesTick(dt) {
     if (!h.br && h.prey != d && d.st != 'gone' && !f.eat) d.founder = null;
   }
 }
+let pn = 0;
 function pitTick(dt) {
   for (let i = pits.length - 1; i >= 0; i--) {
     const p = pits[i],
       h = p.h;
     p.t += dt;
-    const goal = h.br && h.br.q > 0.25 ? p.want * 1.5 : h.prey || h.br ? p.want : p.fed ? p.want * 1.3 : 0;
-    if (h.br?.feed && h.br.q > 0.4) p.fed = true;
-    p.d += clamp(goal - p.d, -0.5 * dt, 0.62 * h.k * dt);
-    if (p.fed && !h.br && p.t > 70) {
+    if (!p.own && p.h) {
+      // the ground goes first on the side where the animal is
+      p.x0 ??= p.x;
+      p.z0 ??= p.z;
+      const dx = wrap(p.h.x - p.x0),
+        dz = wrap(p.h.z - p.z0),
+        l = Math.max(hypot(dx, dz), 1),
+        q = 1 - Math.exp(-dt * 0.25);
+      p.x += (p.x0 + (dx / l) * 24 - p.x) * q;
+      p.z += (p.z0 + (dz / l) * 24 - p.z) * q;
+    }
+    const goal = p.own
+      ? p.want
+      : h.br && h.br.q > 0.25
+        ? p.want * 1.5
+        : h.prey || h.br
+          ? p.want
+          : p.fed
+            ? p.want * 1.3
+            : 0;
+    if (!p.own && h.br?.feed && h.br.q > 0.4) p.fed = true;
+    p.d += clamp(goal - p.d, -0.5 * dt, 0.62 * (p.own ? 1 : h.k) * dt);
+    if (p.fed && (p.own || !h.br) && p.t > 70) {
       keepPit(p); // from now on it is part of the terrain
-      scars.push({ x: p.x, z: p.z });
-      if (scars.length > 12) scars.shift();
+      scars.push({ x: p.x, z: p.z, r: p.r, d: p.d });
+      if (scars.length > 24) scars.shift();
       pits.splice(i, 1);
     } else if (!p.fed && !h.prey && p.d < 0.1 && p.t > 5) pits.splice(i, 1);
   }
 }
 let acc = 0,
-  slow = 0,
-  ear = 0,
+  tick = 0, // 60 a second. Everything below is counted in ticks, so the picture rate changes nothing
+  pub = 0, // tick of the last ground step
+  per = 3,
   told = 0;
-export function herdTick(dt) {
-  if (state.sea) return;
-  const go = state.playing && dt > 0;
-  if (go) {
-    if ((ear += dt) > 0.2) {
-      listen(ear);
-      ear = 0;
-    }
+export const clock = {
+  get tick() {
+    return tick;
+  },
+  once: 0,
+};
+/* The animals and the ground. Runs before the aircraft moves, so that wheels meet the ground that is drawn */
+let due = false;
+export function herdStep(dt) {
+  if (state.sea || !state.playing || !(dt > 0)) return;
+  let n = 0;
+  if (CFG.freeze) {
+    n = clock.once; // one ground step for each push of the button
+    clock.once = 0;
+    if (!n) return;
+  } else {
     acc = min(acc + dt, 0.3);
-    slow += dt;
-    const n = Math.floor(acc * 60 + 1e-6),
-      far = slow > 0.5;
+    n = Math.floor(acc * 60 + 1e-6);
     acc -= n / 60;
-    for (const h of herd) {
-      const D = min(away(h, S.p), away(h, cam.position));
-      h.near = D < 9000 || h.br || h.prey || h == focus;
-      if (h.near) for (let i = 0; i < n; i++) moveHarrow(h, 1 / 60);
-      else if (far) for (let i = 0, m = Math.ceil(slow / 0.13); i < m; i++) moveHarrow(h, slow / m);
-      h.ai += dt;
-      if (h.ai > (h.near ? 0.2 : 0.7)) {
-        think(h, h.ai, warn);
-        h.ai = 0;
-      }
-      if (h.near) readRidge(h);
-    }
-    if (far) slow = 0;
-    dredgesTick(dt);
-    pitTick(dt);
   }
-  // one animal at a time moves the ground: the nearest, and it keeps the place until another is clearly nearer
+  for (let i = 0; i < n; i++) one();
+  blend(CFG.freeze ? 1 : (tick - pub + acc * 60) / per);
+}
+function one() {
+  const T = 1 / 60;
+  tick++;
+  if (tick % 12 == 0) listen(0.2);
+  for (const h of herd) {
+    if (tick % 30 == h.id % 30 || h.near === undefined) {
+      const D = min(away(h, S.p), away(h, cam.position));
+      h.near = D < 9000 || !!h.br || !!h.prey || h == focus;
+    }
+    if (h.near) moveHarrow(h, T);
+    else if (tick % 30 == h.id % 30) for (let i = 0; i < 4; i++) moveHarrow(h, 0.125);
+    trailOf(h, leave);
+    const e = h.near ? 12 : 42;
+    if (tick % e == h.id % e) think(h, e / 60, warn);
+  }
+  dredgesTick(T);
+  pitTick(T);
+  if (tick % 3 == 0) {
+    const h = herd.find((h) => h.br && h.near) || null;
+    holeTick(herd, h, 1 / 20, h ? hBase(h.x, h.z) - h.y : 0, h?.g, (o) => {
+      // it closes, and a shallow bowl stays
+      pits.push({
+        id: ++pn,
+        x: o.x,
+        z: o.z,
+        r: o.a * 1.45,
+        d: 0,
+        want: (4.5 * o.a) / 61,
+        h: null,
+        t: 0,
+        fed: true,
+        own: true,
+      });
+    });
+  }
+  if (tick % 15 == 0) {
+    choose();
+    due = true;
+  }
+  // the wide layer goes on a tick without a fine step, so that no picture pays for both
+  if (due && (!focus || focusD >= 16000 || (tick - pub) % per == 1)) {
+    due = false;
+    for (const h of herd) if (!h.near || h != focus) readRidge(h);
+    wideTick(herd);
+  }
+  if (focus && tick - pub >= per && focusD < 16000) {
+    focus.far = focusD > 5000;
+    per = focus.far ? 9 : 3;
+    for (const h of herd) if (h.near && away(h, focus) < 4000) readRidge(h);
+    shiftTick(
+      (tick - pub) / 60 > 0.5 ? per / 60 : (tick - pub) / 60,
+      focus,
+      herd.filter((h) => h.near && away(h, focus) < 4000),
+      1 + 2.5 * ST.i,
+    );
+    pub = tick;
+  }
+}
+/* One animal has the fine ground: the nearest, and it keeps the place until another is clearly nearer */
+function choose() {
   let b = null,
     q = 1e9;
   for (const h of herd) {
@@ -147,19 +236,21 @@ export function herdTick(dt) {
   }
   focus = b;
   focusD = b ? hypot(away(b, cam.position), cam.position.y - b.g) : 1e9;
-  if (!b) return;
-  if (go && focusD < 16000) {
-    b.far = focusD > 5000;
-    shiftTick(
-      dt,
-      b,
-      herd.filter((h) => h.near && h.ridge[8].w > 1),
-      1 + 2.5 * ST.i,
-    );
-  }
+}
+/* Pictures of what herdStep did: body, sand in the air */
+export function herdTick(dt) {
+  if (state.sea) return;
+  const go = state.playing && dt > 0 && !CFG.freeze;
+  U.uWm.value = CFG.view;
+  if (!focus || !herd.includes(focus)) choose();
+  const b = focus;
+  if (!b) return void drawHarrow(null, 0);
+  focusD = hypot(away(b, cam.position), cam.position.y - b.g);
+  b.lag = b.v * LAG;
   const mid = b.ridge[14];
   U.uHw.value.set(mid.x, mid.z, b.L * 0.75 + 120, focusD < 5000 && b.ridge.some((r) => r.a > 0.6) ? 1 : 0);
-  if (go || CFG.xray) drawHarrow(focusD < 15000 ? b : null, go ? dt : 0);
+  if (go || CFG.xray || CFG.freeze) drawHarrow(focusD < 15000 ? b : null, go ? dt : 0);
+  drawWalls();
   harrowSand(b, go ? dt : 0);
   // a pilot on the sand feels it long before it arrives
   if (
@@ -219,6 +310,7 @@ export function addHarrow(kind, x = S.p.x, z = S.p.z, R = 1500, size = CFG.size)
   return h;
 }
 export const force = {
+  skim: (h) => !h.br && clearAt(h.x, h.z) > h.W * 1.2 && rise(h, 4, null),
   down: (h) => Object.assign(h, { st: 'recovering', t: 0, rest: 90, tgt: null, sure: 0, way: null }),
   near: (h) => {
     h.st = 'roaming';
@@ -248,6 +340,10 @@ export function encounter(far0 = 2000) {
   sources.clear();
   clearShift();
   clearGrains();
+  clearHoles();
+  tick = pub = acc = 0;
+  due = false;
+  countFrom(0); // the same numbers, so the same decisions at the same ticks
   seed = 41;
   const f = d.f,
     far = (x, z) => min(1e9, ...scars.map((s) => hypot(wrap(s.x - x), wrap(s.z - z))));
@@ -303,6 +399,12 @@ export function encounter(far0 = 2000) {
 }
 /* Saved with the flight, so that the animals stay where they are when the page reloads */
 export const saveHerd = () => ({
+  scars: scars.map((s) => [s.x, s.z, s.r, s.d].map((v) => +v.toFixed(1))),
+  wx: win.wx,
+  trails: trails.slice(-14).map((l) => ({
+    id: herd.findIndex((h) => h.id == l.id),
+    p: l.p.map((q) => [mod(q.x), mod(q.z), q.w, q.b, q.t, q.cut].map((v) => +v.toFixed(1))),
+  })),
   h: herd.map((h) => ({
     kind: h.kind,
     seed: h.seed,
@@ -341,6 +443,21 @@ export function loadHerd(s) {
     layPath(h);
     readRidge(h);
     herd.push(h);
+  }
+  for (const [x, z, r, d] of s.scars || [])
+    if (!scars.some((q) => hypot(wrap(q.x - x), wrap(q.z - z)) < 1)) {
+      keepPit({ x, z, r, d });
+      scars.push({ x, z, r, d });
+    }
+  if (s.trails) {
+    clearShift();
+    win.wx = s.wx || 0;
+    for (const l of s.trails)
+      trails.push({
+        id: herd[l.id]?.id ?? -1,
+        gap: 1,
+        p: l.p.map(([x, z, w, b, t, cut]) => ({ x, z, w, b, t, cut })),
+      });
   }
   s.gone?.forEach((g, i) => g && dredges[i] && wreck(dredges[i], g));
 }

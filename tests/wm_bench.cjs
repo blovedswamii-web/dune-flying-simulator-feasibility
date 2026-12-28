@@ -1,0 +1,11 @@
+// Cost of the burrowing animals on one fixed camera path: 0 none, 1 wake only, 2 full breach, 3 three animals
+const pre="SW.go();const X=SW.harrow;document.getElementById('menu').hidden=true;SW.craft.visible=false;const d=SW.dredges[0];const R=SW.R||null;const far=()=>{S.landed=true;S.dead=0;S.p.set(((d.x+900)%32768+32768)%32768,900,((d.z+900)%32768+32768)%32768);S.v.set(0,0,0)};const h=X.encounter();"
+const run=(setup,each)=>pre+setup+`const g=document.getElementById('gl').getContext('webgl2'),px=new Uint8Array(4);const c0=[h?h.x:d.x,h?h.z:d.z];const js=[],fr=[];let tri=0,calls=0;for(const n of ['drawElements','drawElementsInstanced','drawArrays','drawArraysInstanced']){const f=g[n].bind(g);g[n]=(...a)=>{calls++;const c=/Elem/.test(n)?a[1]:a[2],i=/Instanced/.test(n)?a[a.length-1]:1;if(a[0]==4)tri+=c*i/3;return f(...a)}}
+const F=90;for(let i=0;i<F;i++){far();${each};const t0=performance.now();SW.advance(1/60);js.push(performance.now()-t0);const a=i/F*1.2,c=h&&!${/^0/.test(setup)}?[h.x,h.z,h.g]:[c0[0],c0[1],SW.hAt(...c0)];const p=new V(c[0]+Math.cos(a)*520,c[2]+190,c[1]+Math.sin(a)*520);eye(p,new V(c[0],c[2],c[1]),55);U.uCam.value.copy(p);if(i%6==0){tri=calls=0;const t1=performance.now();SW.renderFrame();g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,px);fr.push(performance.now()-t1);}}const q=(l,p)=>{l=l.slice(l==js?10:3).sort((a,b)=>a-b);return +l[Math.min(l.length-1,l.length*p|0)].toFixed(2)};return{js50:q(js,.5),js95:q(js,.95),draw50:q(fr,.5),draw95:q(fr,.95),tri:Math.round(tri/1000)+'k',calls,load:X.grains,field:+X.win.ms.toFixed(2)}`;
+const L=[
+['wb_none',run('0;X.herd.length=0;','')],
+['wb_wake',run("X.force.near(h);h.bask=30;for(let i=0;i<30*20;i++){far();h.rest=99;h.bask=30;SW.advance(1/20)}",'h.bask=30;h.rest=99')],
+['wb_breach',run("X.force.feed(h);for(let i=0;i<300*20&&!(h.br&&h.br.q>.34);i++){far();SW.advance(1/20)}",'')],
+['wb_three',run("h.home={x:h.x,z:h.z};X.addHarrow('adult',h.x,h.z,700);X.addHarrow('young',h.x,h.z,900);for(let i=0;i<30*20;i++){far();X.herd.forEach(o=>{o.rest=99;o.bask=30;if(o!==h&&X.herd.indexOf(o)>3)o.way={x:h.x,z:h.z}});SW.advance(1/20)}",'X.herd.forEach(o=>{o.rest=99;o.bask=30})')],
+];
+const a=process.argv[2];require('./util.cjs')(a?[L[a]]:L);

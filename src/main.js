@@ -115,17 +115,30 @@ import {
   focus,
   force,
   herd,
+  herdStep,
   herdTick,
+  clock,
   loadHerd,
   saveHerd,
 } from './world/harrow/manager.js';
-import { churnAt, pits, shiftAt, win } from './world/harrow/shift.js';
+import {
+  churnAt,
+  events,
+  liftAt,
+  pits,
+  shiftAt,
+  surfaceAt,
+  trails,
+  volume,
+  win,
+} from './world/harrow/shift.js';
+import { holes } from './world/harrow/opening.js';
 import { clearAt } from './world/harrow/habitat.js';
 import { sources } from './world/harrow/tremor.js';
 import { along, layPath, moveHarrow, rise } from './world/harrow/sim.js';
 import { info as bodyInfo, touch } from './world/harrow/body.js';
 import { load as grains, pools } from './effects/harrow-sand.js';
-import { startEncounter, watch } from './game/harrow-study.js';
+import { proof, startEncounter, watch } from './game/harrow-study.js';
 import { cityHit, cityTick } from './world/city.js';
 import { boxes, chunks } from './world/city/kit.js';
 import { pads } from './world/city/layout.js';
@@ -156,6 +169,7 @@ let last = 0,
 function advance(dt) {
   U.uTime.value += dt;
   if (state.sea) seaPhase();
+  herdStep(dt);
   if (state.playing) {
     input(dt);
     if (S.dead) {
@@ -309,9 +323,17 @@ async function boot(d) {
       addHarrow,
       encounter,
       startEncounter,
+      proof,
       force,
       pits,
       shiftAt,
+      liftAt,
+      surfaceAt,
+      events,
+      trails,
+      volume,
+      clock,
+      holes,
       churnAt,
       win,
       clearAt,
@@ -436,6 +458,8 @@ async function boot(d) {
     view: (v) => (state.view = v),
     look,
     rings,
+    R,
+    scene,
   };
   if (!window.SWTEST)
     requestAnimationFrame((t) => {

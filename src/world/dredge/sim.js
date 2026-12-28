@@ -2,7 +2,7 @@
    No drawing here. All times are in seconds, lengths in metres */
 import { PI, abs, clamp, cos, exp, hypot, lerp, min, sin, ss } from '../../core/util.js';
 import { ST } from '../../core/state.js';
-import { N, fields, hAt, oreAt, wrap } from '../terrain.js';
+import { N, fields, hAt, hBase, oreAt, wrap } from '../terrain.js';
 import { CR, DRUM, FRAMES } from './model.js';
 import { band, shape, taken } from './marks.js';
 
@@ -176,10 +176,20 @@ function founder(d, dt) {
   d.fa += (0.4 + 5 * d.pow) * d.pow * dt;
   // f.q grows while the harrow is near: first the sand gives way, then the whole weight goes
   f.q = clamp(f.q + dt / 26);
-  const a = f.dir - d.yaw;
-  d.tipA = lerp(d.tipA, 0.44 * f.q * cos(a), 1 - exp(-dt * 0.4));
-  d.tipB = lerp(d.tipB, 0.46 * f.q * sin(a) + 0.05 * f.q * sin(f.t * 0.9), 1 - exp(-dt * 0.4));
-  d.bury += dt * (0.18 * f.q + (f.eat ? 1.1 : 0));
+  // how much ground each corner has lost
+  const lost = FRAMES.map(([x, z], n) => {
+      const p = local(d, x, z);
+      return clamp((hBase(...p) - hAt(...p)) / 9) * (1 + 0.1 * sin(n * 2.4 + f.t * 0.3));
+    }),
+    all = (lost[0] + lost[1] + lost[2] + lost[3]) / 4,
+    a = f.dir - d.yaw;
+  // it leans to the corners that hang free, and a little to the side of the harrow
+  const tA = 0.7 * f.q * (lost[2] + lost[3] - lost[0] - lost[1]) - 0.22 * f.q * cos(a),
+    tB = 0.7 * f.q * (lost[0] + lost[2] - lost[1] - lost[3]) + 0.24 * f.q * sin(a);
+  d.tipA = lerp(d.tipA, clamp(tA, -0.46, 0.46), 1 - exp(-dt * 0.4));
+  d.tipB = lerp(d.tipB, clamp(tB, -0.46, 0.46) + 0.05 * f.q * sin(f.t * 0.9), 1 - exp(-dt * 0.4));
+  d.free = all;
+  d.bury += dt * (0.18 * f.q * (0.4 + 0.6 * all) + (f.eat ? 1.1 : 0));
   suspension(d, dt);
   d.pi += d.tipA * dt * 0.55;
   d.ro += d.tipB * dt * 0.55;

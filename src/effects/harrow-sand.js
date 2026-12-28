@@ -1,19 +1,22 @@
 /* Sand thrown by a harrow: heavy clumps, granular spray, fine dust and pieces of a machine.
    Each grain is one record: start, speed, birth. The graphics chip works out where it is now, so a flying grain costs no script time */
 import * as THREE from 'three';
-import { abs, clamp, cos, exp, hypot, max, min, sin, sqrt, ss } from '../core/util.js';
+import { abs, clamp, cos, exp, hypot, lerp, max, min, sin, sqrt, ss } from '../core/util.js';
 import { S, ST, WIND, state } from '../core/state.js';
 import { P, hAt, windAt, wrap } from '../world/terrain.js';
-import { COMMON, U, cam, scene } from '../core/renderer.js';
+import { COMMON, SHIFT, U, cam, scene } from '../core/renderer.js';
 import { CFG } from '../world/harrow/config.js';
-import { slides } from '../world/harrow/shift.js';
+import { events, liftAt, rnd } from '../world/harrow/shift.js';
+import { holes } from '../world/harrow/opening.js';
+import { clearSheets, sheetTick } from './harrow-sheets.js';
 import { dMat } from './dust.js';
 import { movers } from './sand.js';
 
 // kind: count, drag (1/s): heavy grains keep their speed, dust takes the speed of the wind at once
-const KIND = { clump: [2000, 0.07], spray: [8000, 0.42], dust: [3000, 1.15], scrap: [120, 0.03] };
-const MOVE = `attribute vec4 aP,aV,aL;uniform vec3 uWd;uniform float uCd,uShift;varying vec3 vW;varying float vA,vR;
-vec3 fly(float t){float e=(1.-exp(-uCd*t))/uCd;vec3 term=vec3(uWd.x,-aL.z/uCd,uWd.z);return aP.xyz+term*t+(aV.xyz-term)*e;}`;
+const KIND = { clump: [900, 0.07], spray: [3000, 0.42], dust: [300, 1.15], scrap: [120, 0.03] };
+// aW = how far the wind had blown when the grain started. A new wind bends the way from now on, not the way already flown
+const MOVE = `attribute vec4 aP,aV,aL;attribute vec2 aW;uniform vec3 uWd;uniform float uCd,uShift;varying vec3 vW;varying float vA,vR;
+vec3 fly(float t){float e=(1.-exp(-uCd*t))/uCd,g=aL.z/uCd;vec2 w=(uWd.xz-aW)*clamp(1.-e/max(t,1e-3),0.,1.);return aP.xyz+vec3(aV.x*e+w.x,(aV.y+g)*e-g*t,aV.z*e+w.y);}`;
 export const pools = {};
 const quad = new THREE.PlaneGeometry(1, 1);
 for (const k in KIND) {
@@ -25,10 +28,10 @@ for (const k in KIND) {
     g.setAttribute('position', quad.attributes.position);
     g.instanceCount = n;
   }
-  const A = (name, fill) => {
+  const A = (name, fill, c = 4) => {
     const a = soft
-      ? new THREE.InstancedBufferAttribute(new Float32Array(n * 4).fill(fill), 4)
-      : new THREE.BufferAttribute(new Float32Array(n * 4).fill(fill), 4);
+      ? new THREE.InstancedBufferAttribute(new Float32Array(n * c).fill(fill), c)
+      : new THREE.BufferAttribute(new Float32Array(n * c).fill(fill), c);
     a.setUsage(THREE.DynamicDrawUsage);
     g.setAttribute(name, a);
     return a;
@@ -40,6 +43,7 @@ for (const k in KIND) {
     a: A('aP', 0),
     v: A('aV', 0),
     l: A('aL', -1e4),
+    w: A('aW', 0, 2),
     dirty: [n, 0],
     end: new Float32Array(n),
   };
@@ -60,25 +64,25 @@ for (const k in KIND) {
  vec3 w=fly(t);float s=aP.w*(1.+2.6*sqrt(u));w+=vec3(sin(uTime*.5+aV.w*40.),.5*sin(uTime*.37+aV.w*70.),cos(uTime*.43+aV.w*55.))*s*.16; // slow eddies
  vS=s;vA=aL.w*min(1.,t*2.2)*(1.-u)*(1.-u);vec4 m=viewMatrix*vec4(w,1.);vA*=smoothstep(2.,45.,-m.z);float r=aV.w*6.28+t*.12*(aV.w-.5);vec2 c=mat2(cos(r),sin(r),-sin(r),cos(r))*position.xy;
  vW=w+(vec4(position.xy,0.,0.)*viewMatrix).xyz*s;m.xy+=c*s*0.+position.xy*s;gl_Position=projectionMatrix*m;}`
-        : `void main(){float t=uTime-aL.x,u=t/aL.y;vR=aV.w;vA=0.;vW=vec3(0.);if(t<0.||u>=1.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
- vec3 w=fly(t);vW=w;vec4 m=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(aP.w*(1.+${k == 'spray' ? '1.6*u' : '0.'})*uPx/max(-m.z,1.),1.2,260.);vA=aL.w*(1.-u*u)${k == 'spray' ? '*smoothstep(15.,70.,-m.z)' : ''};}`),
+        : `uniform highp sampler2D uN;const float TN=2048.;${SHIFT}varying float vG;void main(){float t=uTime-aL.x,u=t/aL.y;vR=aV.w;vA=0.;vW=vec3(0.);if(t<0.||u>=1.){gl_Position=vec4(2.,2.,2.,1.);gl_PointSize=0.;return;}
+ vec3 w=fly(t);vW=w;vG=texture2D(uN,(w.xz/16.+.5)/TN).w+dfT(w.xz).x-w.y;vec4 m=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*m;gl_PointSize=clamp(aP.w*(1.+${k == 'spray' ? '1.6*u' : '0.'})*uPx/max(-m.z,1.),1.2,260.);vA=aL.w*(1.-u*u)${k == 'spray' ? '*smoothstep(15.,70.,-m.z)' : ''};}`),
     fragmentShader:
       COMMON +
       `varying vec3 vW;varying float vA,vR;` +
       (soft
-        ? `varying vec2 q;varying float vS;uniform sampler2D uDf;uniform vec4 uDfC;
+        ? `varying vec2 q;varying float vS;${SHIFT}
 void main(){float r=length(q)*2.;if(r>1.||vA<.002)discard;vec2 nq=q*.32+vec2(vR*7.,vR*3.-uTime*.006);float a=texture2D(uNoise,nq).r*.65+texture2D(uNoise,nq*3.1).g*.45;
  a=smoothstep(.98,.1,r)*smoothstep(.22,.78,a);
  // it fades where it meets the ground, so no edge shows
- float gy=texture2D(uN,(vW.xz/16.+.5)/TN).w+texture2D(uDf,(vW.xz/4.+.5)/1024.).r*uDfC.z;a*=smoothstep(-.05,.35,(vW.y-gy)/vS);
+ float gy=texture2D(uN,(vW.xz/16.+.5)/TN).w+dfT(vW.xz).x;a*=smoothstep(-.05,.35,(vW.y-gy)/vS);
  a=1.-exp(-a*vA*1.1);if(a<.003)discard;
  // bright on the side of the sun, dark inside
  vec3 V=normalize(uCam-vW);vec3 rt=normalize(vec3(V.z,0.,-V.x)),up=cross(V,rt);vec3 n=normalize(rt*q.x*2.+up*q.y*2.+V*sqrt(max(1.-r*r,0.)));
  float lt=.38+.62*smoothstep(-.5,.9,dot(n,uSun)),thr=pow(max(dot(-V,uSun),0.),6.)*(1.-smoothstep(.1,.6,a));
  vec3 c=vec3(.58,.42,.28)*(uSunE*stormSh(vW)*(.13+.36*lt+.7*thr)+amb(vec3(0.,1.,0.))*2.3)/3.14;gl_FragColor=vec4(fogIt(c,vW),min(a,.92));}`
-        : `void main(){vec2 q=gl_PointCoord-.5;float r=length(q),e=texture2D(uNoise,gl_PointCoord*.22+vR).g;if(r>.5*(.25+.95*texture2D(uNoise,normalize(q+1e-4)*.06+vR*7.).g)||vA<.01)discard;
+        : `varying float vG;void main(){vec2 q=gl_PointCoord-.5;float r=length(q),e=texture2D(uNoise,gl_PointCoord*.22+vR).g;if(r>.5*(.25+.95*texture2D(uNoise,normalize(q+1e-4)*.06+vR*7.).g)||vA<.01)discard;
  vec3 n=normalize(vec3(q.x*1.6,-q.y*1.6,.6)),w=normalize((vec4(n,0.)*viewMatrix).xyz);float nl=max(dot(w,uSun),0.);
- vec3 c=${k == 'scrap' ? 'vec3(.09,.095,.09)' : k == 'clump' ? 'vec3(.40,.25,.145)' : 'vec3(.52,.355,.225)'}*(.6+.8*e)*(uSunE*stormSh(vW)*(.12+.8*nl)+amb(w)*2.6)/3.14;gl_FragColor=vec4(fogIt(c,vW),${k == 'spray' ? 'min(vA,1.)*smoothstep(.5,.2,r)' : '1.'});}`),
+ vec3 c=${k == 'scrap' ? 'vec3(.09,.095,.09)' : k == 'clump' ? 'vec3(.40,.25,.145)' : 'vec3(.52,.355,.225)'}*(.6+.8*e)*(uSunE*stormSh(vW)*dzSh(vW,.003)*(.12+.8*nl)*smoothstep(9.,0.,vG)+amb(w)*2.*exp(-max(vG,0.)*.08))/3.14;gl_FragColor=vec4(fogIt(c,vW),${k == 'spray' ? 'min(vA,1.)*smoothstep(.5,.2,r)' : '1.'});}`),
   });
   p.mesh = soft ? new THREE.Mesh(g, m) : new THREE.Points(g, m);
   p.mesh.frustumCulled = false;
@@ -95,14 +99,16 @@ function put(k, x, y, z, vx, vy, vz, size, life, power = 1, late = 0) {
     i = p.i;
   p.i = (i + 1) % p.n;
   p.a.array.set([x, y, z, size], i * 4);
-  p.v.array.set([vx, vy, vz, Math.random()], i * 4);
+  p.v.array.set([vx, vy, vz, rnd()], i * 4);
   p.l.array.set([U.uTime.value + late, life, GR[k], power], i * 4);
+  p.w.array.set([gone.x + wd.x * late, gone.z + wd.z * late], i * 2);
   p.end[i] = U.uTime.value + late + life;
   p.last = max(p.last || 0, p.end[i]);
   p.dirty[0] = min(p.dirty[0], i);
   p.dirty[1] = max(p.dirty[1], i + 1);
 }
-const wd = { x: 0, z: 0 };
+const wd = { x: 0, z: 0 },
+  gone = { x: 0, z: 0 }; // sum of all wind until now, metres
 /* Heavy sand flies until it meets the ground again, and raises a little dust there */
 function heavy(k, x, y, z, vx, vy, vz, size, puffs) {
   const cd = KIND[k][1],
@@ -118,10 +124,10 @@ function heavy(k, x, y, z, vx, vy, vz, size, puffs) {
     t = clamp(t + d / s, 0.25, 22);
   }
   put(k, x, y, z, vx, vy, vz, size, t);
-  if (Math.random() < puffs) {
+  if (rnd() < puffs) {
     const X = x + wd.x * t + (vx - wd.x) * e(t),
       Z = z + wd.z * t + (vz - wd.z) * e(t);
-    put('dust', X, hAt(X, Z) + size, Z, wd.x, 1.5, wd.z, size * 3 + 6, 6 + 5 * Math.random(), 0.22, t);
+    put('dust', X, hAt(X, Z) + size, Z, wd.x, 1.5, wd.z, size * 3 + 6, 6 + 5 * rnd(), 0.22, t);
   }
 }
 /* Clouds that hide the view when the camera is inside them */
@@ -142,14 +148,16 @@ const count = (k, rate, dt) => {
   due[k] -= n;
   return n;
 };
-const rand = (a = 1) => (Math.random() * 2 - 1) * a;
+const rand = (a = 1) => (rnd() * 2 - 1) * a;
 export const load = { clump: 0, spray: 0, dust: 0, scrap: 0 };
 let ld = 0;
 /* h: the harrow that is drawn, with its ridge */
 export function harrowSand(h, dt) {
-  const w = 5 * windAt(cam.position.x, cam.position.z, 12) * (1 + 2.2 * ST.near);
+  const w = 5 * windAt(cam.position.x, cam.position.z, 12) * (1 + 2.2 * ST.near) * CFG.wind;
   wd.x = WIND.x * w;
   wd.z = WIND.z * w;
+  gone.x += wd.x * dt;
+  gone.z += wd.z * dt;
   for (const c of clouds) {
     c.x += wd.x * 0.8 * dt;
     c.z += wd.z * 0.8 * dt;
@@ -160,7 +168,7 @@ export function harrowSand(h, dt) {
   const T = U.uTime.value;
   for (const k in pools) {
     const p = pools[k];
-    p.m.uniforms.uWd.value.set(wd.x, 0, wd.z);
+    p.m.uniforms.uWd.value.set(gone.x, 0, gone.z);
     p.mesh.visible = !state.sea && (p.last || 0) > T;
   }
   if ((ld -= dt) < 0) {
@@ -173,128 +181,137 @@ export function sendGrains() {
   for (const k in pools) {
     const p = pools[k];
     if (p.dirty[1] > p.dirty[0]) {
-      for (const a of [p.a, p.v, p.l]) {
+      for (const a of [p.a, p.v, p.l, p.w]) {
+        const c = a.itemSize;
         a.clearUpdateRanges();
-        a.addUpdateRange(p.dirty[0] * 4, (p.dirty[1] - p.dirty[0]) * 4);
+        a.addUpdateRange(p.dirty[0] * c, (p.dirty[1] - p.dirty[0]) * c);
         a.needsUpdate = true;
       }
       p.dirty = [p.n, 0];
     }
   }
 }
+/* Every grain comes from ground that moves: rising, falling back or sliding. No movement, no sand in the air */
 function emit(h, dt) {
   const cx = cam.position.x,
     cz = cam.position.z,
     D = hypot(wrap(h.x - cx), wrap(h.z - cz), cam.position.y - h.g);
+  sheetTick(dt, D < 2500);
   if (D > 14000) return;
   const far = ss(1200, 6000, D), // far away: fewer and larger
     k = h.k,
     R = h.ridge,
     X = (x) => cx + wrap(x - cx),
     Z = (z) => cz + wrap(z - cz);
-  let sum = 0,
-    broken = 0;
-  for (const q of R) {
-    q.e = q.a * q.a * (0.35 + 0.65 * min(1, h.v / 10)) + 90 * k * k * q.o * (q.over > -34 * k ? 1 : 0.4);
-    sum += q.e;
-    broken = max(broken, q.o);
-  }
-  if (sum < 0.6) return;
-  const pick = () => {
-    let r = Math.random() * sum,
-      i = 0;
-    while (i < R.length - 1 && (r -= R[i].e) > 0) i++;
-    const a = R[max(i - 1, 0)],
-      b = R[i],
-      f = Math.random(),
-      l = hypot(b.x - a.x, b.z - a.z) || 1;
-    return {
-      q: b,
-      x: a.x + (b.x - a.x) * f,
-      z: a.z + (b.z - a.z) * f,
-      nx: (b.z - a.z) / l,
-      nz: -(b.x - a.x) / l,
-    };
+  let broken = 0;
+  for (const q of R) broken = max(broken, q.o);
+  // volumes that moved, in thousands of m³ each second
+  const up = events.rise / 1000,
+    down = events.spill / 1000,
+    slip = events.slide / 1000,
+    act = min((up * 0.05 + down * 0.05 + slip * 0.25) / (k * k), 3);
+  /* n grains from the places in a list. Each goes outward and downhill */
+  const from = (kind, rate, list, f) => {
+    if (!list.length) return;
+    for (let i = count(kind + (list == events.L ? 'L' : list == events.R ? 'R' : 'P'), rate, dt); i-- > 0;) {
+      const q = list[(rnd() * list.length) | 0],
+        z0 = list == events.L ? q[2] : q[1],
+        x = X(q[0]) + rand(3),
+        z = Z(z0) + rand(3),
+        gx = (liftAt(x + 5, z) - liftAt(x - 5, z)) / 10,
+        gz = (liftAt(x, z + 5) - liftAt(x, z - 5)) / 10,
+        l = max(hypot(gx, gz), 0.12);
+      f(x, hAt(x, z) + 0.4, z, -gx / l, -gz / l, min(list == events.L ? q[3] * 2.5 : q[2] / 5, 1.6));
+    }
   };
-  const act = min(sum / (R.length * 14 * k * k), 4),
-    v = h.v,
-    one = (kind, n, f) => {
-      for (let i = 0; i < n; i++) {
-        const p = pick(),
-          e = rand() > 0 ? 1 : -1,
-          off = e * p.q.w * (0.3 + 1.1 * Math.random()),
-          x = X(p.x + p.nx * off),
-          z = Z(p.z + p.nz * off),
-          up = min(1.6, sqrt(p.q.e) / (7 * k));
-        f(x, hAt(x, z) + 0.5, z, p.nx * e, p.nz * e, up, p.q);
-      }
-    };
-  one('spray', count('spray', 520 * act * (1 - 0.7 * far), dt), (x, y, z, nx, nz, up) =>
-    heavy(
-      'spray',
-      x,
-      y,
-      z,
-      nx * (2 + 9 * up) + rand(3),
-      2 + 11 * up * Math.random() + 2 * up,
-      nz * (2 + 9 * up) + rand(3),
-      (0.35 + 0.8 * Math.random()) * (1 + 2.5 * far) * (0.6 + 0.4 * k),
-      0,
-    ),
-  );
-  one('clump', count('clump', 60 * max(act - 0.35, 0) * (1 - 0.8 * far), dt), (x, y, z, nx, nz, up) =>
-    heavy(
-      'clump',
-      x,
-      y,
-      z,
-      nx * (2 + 8 * up) + rand(3),
-      3 + 10 * up * Math.random(),
-      nz * (2 + 8 * up) + rand(3),
-      (0.7 + 1.9 * Math.random() ** 3) * (0.5 + 0.5 * k),
-      0.12,
-    ),
-  );
-  one('dust', count('dust', 10 * min(act, 2) + 0.4, dt), (x, y, z, nx, nz, up) =>
-    put(
-      'dust',
-      x,
-      y + 2,
-      z,
-      nx * (3 + 7 * up) + rand(3),
-      1 + 8 * up * Math.random(),
-      nz * (3 + 7 * up) + rand(3),
-      (16 + 30 * Math.random()) * (0.55 + 0.45 * k) * (1 + far),
-      9 + 13 * Math.random(),
-      0.15 + 0.13 * min(up, 1),
-    ),
-  );
-  // slopes that slide
-  for (const [x, y, z, m] of slides.L)
-    if (Math.random() < dt * 9)
+  const sprayF = (x, y, z, nx, nz, e) =>
+      heavy(
+        'spray',
+        x,
+        y,
+        z,
+        nx * (2 + 6 * e) + rand(2),
+        1.2 + 7 * e * rnd(),
+        nz * (2 + 6 * e) + rand(2),
+        (0.35 + 0.8 * rnd()) * (1 + 2.5 * far) * (0.6 + 0.4 * k),
+        0,
+      ),
+    clumpF = (x, y, z, nx, nz, e) =>
+      heavy(
+        'clump',
+        x,
+        y,
+        z,
+        nx * (2 + 5 * e) + rand(2),
+        1.5 + 5 * e * rnd(),
+        nz * (2 + 5 * e) + rand(2),
+        (0.4 + 1.1 * rnd() ** 3) * (0.5 + 0.5 * k),
+        0.12,
+      ),
+    dustF = (x, y, z, nx, nz, e) =>
       put(
         'dust',
-        X(x),
-        y + 1,
-        Z(z),
-        wd.x + rand(2),
-        0.6,
-        wd.z + rand(2),
-        9 + 8 * Math.random(),
-        5 + 4 * Math.random(),
-        min(0.3, 0.1 + m * 0.2),
+        x,
+        y + 2,
+        z,
+        nx * (2 + 5 * e) + rand(2),
+        0.8 + 5 * e * rnd(),
+        nz * (2 + 5 * e) + rand(2),
+        (13 + 26 * rnd()) * (0.55 + 0.45 * k) * (1 + far),
+        8 + 11 * rnd(),
+        0.11 + 0.12 * min(e, 1),
       );
+  const few = 1 - 0.7 * far;
+  from('spray', min(up * 14, 260) * few, events.R, sprayF);
+  from('spray', min(down * 12, 260) * few, events.P, sprayF);
+  from('spray', min(slip * 60, 320) * few, events.L, sprayF);
+  from('clump', min(up * 2, 45) * few, events.R, clumpF);
+  from('clump', min(slip * 9, 60) * few, events.L, clumpF);
+  from('dust', min(up * 0.32, 7), events.R, dustF);
+  from('dust', min(down * 0.2, 4), events.P, dustF);
+  from('dust', min(slip * 1.4, 7), events.L, dustF);
+  const pick = () => {
+    const i = 1 + ((rnd() * (R.length - 1)) | 0),
+      a = R[i - 1],
+      b = R[i],
+      f = rnd(),
+      l = hypot(b.x - a.x, b.z - a.z) || 1;
+    return { q: b, x: lerp(a.x, b.x, f), z: lerp(a.z, b.z, f), nx: (b.z - a.z) / l, nz: -(b.x - a.x) / l };
+  };
+  // the rim of an open hole breaks off and falls in
+  for (const o of holes)
+    if (o.q > 0.05)
+      for (let i = count('rim', 90 * o.q * (o.want ? 1 : 0.6) * few, dt); i-- > 0;) {
+        const a = rnd() * 6.283,
+          c = cos(o.yaw),
+          s = sin(o.yaw),
+          u = cos(a) * o.a * o.q * 0.97,
+          v = sin(a) * o.b * o.q * 0.97,
+          x = X(o.x + u * c + v * s),
+          z = Z(o.z - u * s + v * c);
+        heavy(
+          i % 3 ? 'spray' : 'clump',
+          x,
+          hAt(x, z) + 1 + 3 * rnd(),
+          z,
+          (-(u * c + v * s) / o.a) * 4,
+          1,
+          ((u * s - v * c) / o.a) * 4,
+          (0.3 + 0.9 * rnd() ** 3) * (0.6 + 0.4 * k),
+          0,
+        );
+      }
   // the front of the head pushes the air and the sand away as it breaks out
   if (h.br && broken > 0.3) {
     const q = R[2],
       e = ss(0.18, 0.34, h.br.q) * (1 - ss(0.42, 0.6, h.br.q));
-    for (let i = count('burst', 420 * e * k * (1 - 0.6 * far), dt); i-- > 0;) {
-      const a = Math.random() * 6.283,
-        r = q.w * (0.9 + 0.7 * Math.random()),
+    for (let i = count('burst', 260 * e * k * (1 - 0.6 * far), dt); i-- > 0;) {
+      const a = rnd() * 6.283,
+        r = q.w * (0.9 + 0.7 * rnd()),
         x = X(q.x + cos(a) * r),
         z = Z(q.z + sin(a) * r),
-        s = 6 + 15 * Math.random(),
-        u = 8 + 21 * Math.random() * sqrt(k);
+        s = 6 + 15 * rnd(),
+        u = 8 + 21 * rnd() * sqrt(k);
       heavy(
         i % 6 ? 'spray' : 'clump',
         x,
@@ -303,10 +320,10 @@ function emit(h, dt) {
         cos(a) * s,
         u,
         sin(a) * s,
-        (0.6 + 1.5 * Math.random()) * (0.6 + 0.4 * k),
+        (0.4 + 0.9 * rnd() ** 2) * (0.6 + 0.4 * k),
         0.06,
       );
-      if (i % 60 == 0)
+      if (i % 40 == 0)
         put(
           'dust',
           x,
@@ -315,8 +332,8 @@ function emit(h, dt) {
           cos(a) * s * 1.2,
           u * 0.9,
           sin(a) * s * 1.2,
-          (24 + 24 * Math.random()) * (0.6 + 0.4 * k),
-          9 + 11 * Math.random(),
+          (24 + 24 * rnd()) * (0.6 + 0.4 * k),
+          9 + 11 * rnd(),
           0.3,
         );
     }
@@ -331,13 +348,13 @@ function emit(h, dt) {
       put(
         'dust',
         x,
-        hAt(x, z) + 8 * Math.random() * k,
+        hAt(x, z) + 8 * rnd() * k,
         z,
         p.nx * e * 4 + rand(2),
         1,
         p.nz * e * 4 + rand(2),
-        16 + 16 * Math.random(),
-        6 + 6 * Math.random(),
+        16 + 16 * rnd(),
+        6 + 6 * rnd(),
         0.16,
       );
     }
@@ -359,17 +376,17 @@ export function scrapBurst(x, z, n) {
   x = cam.position.x + wrap(x - cam.position.x);
   z = cam.position.z + wrap(z - cam.position.z);
   for (let i = 0; i < n; i++) {
-    const a = Math.random() * 6.283,
-      r = 12 + 34 * Math.random();
+    const a = rnd() * 6.283,
+      r = 12 + 34 * rnd();
     heavy(
       'scrap',
       x + cos(a) * r,
-      hAt(x, z) + 8 + 14 * Math.random(),
+      hAt(x, z) + 8 + 14 * rnd(),
       z + sin(a) * r,
-      cos(a) * 8 * Math.random(),
-      5 + 11 * Math.random(),
-      sin(a) * 8 * Math.random(),
-      0.7 + 1.8 * Math.random(),
+      cos(a) * 8 * rnd(),
+      5 + 11 * rnd(),
+      sin(a) * 8 * rnd(),
+      0.7 + 1.8 * rnd(),
       0.3,
     );
   }
@@ -392,6 +409,7 @@ export function clearGrains() {
     p.last = 0;
     p.dirty = [0, p.n];
   }
+  clearSheets();
   clouds.forEach((c) => (c.d = 0));
 }
 /* Push of the air near a harrow that breaks out: up over it, rough all around */

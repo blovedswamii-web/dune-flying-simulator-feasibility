@@ -1,8 +1,8 @@
 /* How long until a harrow is below a dredge? Read from the real animal, not from a clock */
 import { abs, hypot, max, min, sqrt } from '../../core/util.js';
 import { wrap } from '../terrain.js';
-import { CFG, KINDS } from '../harrow/config.js';
-import { bearing } from '../harrow/sim.js';
+import { CFG, KINDS, MOVE } from '../harrow/config.js';
+import { bearing, turnR } from '../harrow/sim.js';
 import { herd } from '../harrow/manager.js';
 import { FLY } from './config.js';
 
@@ -27,9 +27,9 @@ export function threat(d) {
       far = max(D - near, 0) * 1.08,
       fast = max(min(D, near) - reach, 0),
       gain = max(v2 - max(h.v, v1), 0), // it needs time to reach full speed
-      turn = (err * h.W * 7) / max(h.v, 4),
+      turn = (err * turnR(h)) / max(h.v, 4),
       deep = max(h.dep - 55 * h.k, 0) / max(h.v * 0.2, 1);
-    const t = on ? 0 : max(far / v1 + fast / v2 + (fast > 0 ? gain / 0.42 / 4 : 0) + 0.5 * turn, deep);
+    const t = on ? 0 : max(far / v1 + fast / v2 + (fast > 0 ? gain / MOVE.acc / 4 : 0) + 0.5 * turn, deep);
     if (!b || t < b.t) b = { h, D, t, dir: compass(dx, dz) };
   }
   return b;

@@ -238,6 +238,12 @@ function decide(F, dt) {
     };
   if (d && (d.st == 'gone' || (d.founder && !(d.hung && d.hung.held > HOLD))) && d.st != 'lift')
     return abort(F, d.st == 'gone' ? 'the dredge is lost' : 'the sand under the dredge is moving');
+  // the encounter started again, so its load is not on the cables any more
+  if (d && !d.hung && /^(lifting|departing|transporting|lowering)$/.test(F.st)) {
+    F.hung = null;
+    F.lx = F.ly = F.lz = 0;
+    return abort(F, 'the load is gone');
+  }
   if (F.st == 'idle') {
     // near a dredge that may need it soon, or beside its yard
     if (F.post && (F.post.t -= dt) < 0) F.post = null;

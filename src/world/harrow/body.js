@@ -16,6 +16,7 @@ export const uB = {
   uBl: { value: 420 },
 
   uBp: { value: 0 },
+  uOp: { value: 0 }, // mouth: 0 shut, 1 wide open
 };
 export const den = new THREE.Scene();
 den.visible = false;
@@ -28,8 +29,8 @@ vec4 bend(vec3 b,vec3 nb,out vec3 n,out vec3 side){
  float rl=t.w*900.*uBk;rl=clamp(rl,-.16,.16);vec3 r2=r*cos(rl)+v*sin(rl);v=v*cos(rl)-r*sin(rl);r=r2; // it leans into a turn
  float ex=b.z<0.?-b.z:min(uBl-b.z,0.);n=normalize(r*nb.x+v*nb.y-T*nb.z);side=r;return vec4(p.xyz+T*ex+r*b.x+v*b.y,p.w);}`;
 const vert = (depth) =>
-  `precision highp float;precision highp sampler2D;${BEND}varying vec3 vW,vN,vL,vS;varying vec4 vC;varying float vP;
-void main(){vec3 b=position,s;float m=floor(aC.x+.5);if(m==${SKIN.fringe}.){float f=aC.w*aC.w;b.y+=f*7.*sin(b.z*.1-uBp*3.);b.z+=f*3.*cos(b.z*.1-uBp*3.);}
+  `precision highp float;precision highp sampler2D;${BEND}varying vec3 vW,vN,vL,vS;varying vec4 vC;varying float vP;uniform float uOp;attribute vec4 aO;
+void main(){vec3 b=position,s;b+=aO.xyz*(smoothstep(aO.w,1.,uOp)+.05*sin(uBp*2.+aO.w*19.)*uOp);float m=floor(aC.x+.5);if(m==${SKIN.fringe}.){float f=aC.w*aC.w;b.y+=f*7.*sin(b.z*.1-uBp*3.);b.z+=f*3.*cos(b.z*.1-uBp*3.);}
  if(m==${SKIN.raker}.)b.z+=aC.w*2.2*sin(uBp*1.3+b.x*.12);
  vec4 w=bend(b,normal,vN,s);vW=w.xyz;vP=w.w;vL=position;vS=normal;vC=aC;gl_Position=projectionMatrix*viewMatrix*vec4(w.xyz,1.);}`;
 export const hide = new THREE.ShaderMaterial({
@@ -57,6 +58,7 @@ void main(){vec3 n=normalize(vN),V=uCam-vW;float D=length(V);V/=D;if(dot(n,V)<-.
  float up=n.y,rec=1.-ao,cv=smoothstep(.0,.42,vP*1.55-(1.-up)*.72+rec*.5-.38+.35*(n2-.5))*(m==4?.4:1.);
  cv=max(cv,rec*.55*smoothstep(.1,.7,up)*float(m<3));a=mix(a,vec3(.43,.295,.185)*(.8+.4*n3),cv);ro=mix(ro,.95,cv);wet*=1.-cv;
  vec2 sp=(vW.xz/16.+.5)/TN;float gy=texture2D(uN,sp).w,lit=(1.-smoothstep(0.,6.,shD(sp)-max(vW.y-gy,0.)))*stormSh(vW)*dzSh(vW+n*1.2,.0011);
+ if(m==3||m==4)lit*=smoothstep(.02,.5,ao);
  float nl=max(dot(n,uSun),0.),nv=max(dot(n,V),.05);vec3 h=normalize(V+uSun);float r2=ro*ro;r2*=r2;float nh=max(dot(n,h),0.),d=nh*nh*(r2-1.)+1.,s2=min(r2/(3.14*d*d)*.25/max(nl+nv*.5,.25),6.);
  vec3 f=vec3(.035)+.08*wet;float sky=ao*mix(.4,1.,smoothstep(-.6,.6,n.y));
  vec3 c=a*(uSunE*lit*nl/3.14+amb(n)*sky)+uSunE*lit*nl*s2*f*ao;
@@ -130,14 +132,15 @@ export function drawHarrow(h, dt) {
     cz = cam.position.z,
     ox = cx + wrap(h.x - cx) - h.x,
     oz = cz + wrap(h.z - cz) - h.z;
+  const lag = h.lag || 0;
   let free = 0,
     lx = 0,
     lz = 0;
   h.shed = 0;
   for (let i = 0; i < M; i++) {
     const s = (i / (M - 1)) * h.L;
-    along(h, s, o);
-    along(h, max(s - 3 * h.k - 2, 0), o2);
+    along(h, s + lag, o);
+    along(h, max(s + lag - 3 * h.k - 2, 0), o2);
     let tx = o2.x - o.x,
       ty = o2.y - o.y,
       tz = o2.z - o.z,
@@ -178,6 +181,7 @@ export function drawHarrow(h, dt) {
   uB.uBk.value = h.k;
   uB.uBl.value = h.L;
   uB.uBp.value = h.phase;
+  uB.uOp.value = h.open || 0;
   hide.depthTest = !CFG.xray;
   sheets.visible = h.shed > 0.03 && D < 6000;
   den.visible = true;
@@ -215,7 +219,7 @@ export function touch(h, x, y, z, r = 1.5) {
   const px = wrap(x - h.x) + h.x,
     pz = wrap(z - h.z) + h.z;
   for (let i = 0; i <= 40; i++) {
-    along(h, (i / 40) * h.L, o);
+    along(h, (i / 40) * h.L + (h.lag || 0), o);
     const d = (o.x - px) ** 2 + (o.z - pz) ** 2 + (o.y - y) ** 2 * 3;
     if (d < b) {
       b = d;

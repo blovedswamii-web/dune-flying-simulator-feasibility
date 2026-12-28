@@ -2,15 +2,18 @@
 import { V3, clamp, cos, exp, hypot, sin } from '../core/util.js';
 import { S, look, state } from '../core/state.js';
 import { say } from '../core/messages.js';
-import { gAt, wrap } from '../world/terrain.js';
+import { gAt, hAt, wrap } from '../world/terrain.js';
+import { dredges } from '../world/dredge.js';
+import { Q } from '../aircraft/data.js';
+import { hour, setHour } from '../world/time.js';
 import { CFG } from '../world/harrow/config.js';
 import { STATES, along, away, layPath } from '../world/harrow/sim.js';
 import { clearAt } from '../world/harrow/habitat.js';
 import { sources } from '../world/harrow/tremor.js';
-import { win } from '../world/harrow/shift.js';
+import { events, surfaceAt, trails, win } from '../world/harrow/shift.js';
 import { info } from '../world/harrow/body.js';
 import { load } from '../effects/harrow-sand.js';
-import { addHarrow, encounter, focus, force, herd } from '../world/harrow/manager.js';
+import { addHarrow, clock, encounter, focus, force, herd } from '../world/harrow/manager.js';
 import { nearDredge } from './flight.js';
 import { panelClick, panelHtml, panelInput, panelTick } from './lift-study.js';
 import { reset } from '../world/lift/fleet.js';
@@ -54,6 +57,37 @@ export function watchCam(cam, dt, zoom) {
   cam.lookAt(at);
   return true;
 }
+/* The fixed test scene (seed 417): 500 m up, a shallow harrow crosses 1 km ahead, a dredge works 2 km from it */
+export function proof() {
+  const h = encounter(2000);
+  if (!h) return say('No room for the test scene here');
+  reset();
+  resetCrew();
+  resetPatrol();
+  h.dep = h.depWant = h.Hh + 10 * h.k;
+  const d = dredges[0],
+    dx = wrap(d.x - h.x),
+    dz = wrap(d.z - h.z);
+  h.yaw = Math.atan2(-dx, -dz);
+  h.g = hAt(h.x, h.z);
+  layPath(h);
+  force.feed(h);
+  // across its way, 1 km to the side of the point that it reaches in 20 seconds
+  const l = hypot(dx, dz),
+    x = h.x + (dx / l) * 320 + (dz / l) * 1000,
+    z = h.z + (dz / l) * 320 - (dx / l) * 1000,
+    m = (v) => ((v % 32768) + 32768) % 32768;
+  S.dead = 0;
+  S.landed = false;
+  S.p.set(m(x), Math.max(hAt(x, z), hAt(h.x, h.z)) + 500, m(z));
+  S.q.setFromAxisAngle(V3(0, 1, 0), Math.atan2(dz / l, -dx / l));
+  S.v.set(-dz / l, 0, dx / l).multiplyScalar(Q.heli ? 25 : 120);
+  S.w.set(0, 0, 0);
+  S.pow = Math.max(S.pow, 0.6);
+  watch.h = null;
+  say('Test scene 417: a harrow crosses 1 km ahead');
+  return h;
+}
 export function startEncounter() {
   if (!encounter()) return say('No room for the encounter here');
   reset();
@@ -79,11 +113,15 @@ export function toggleStudy() {
     ['shift', 'Moving ground', 0, 2.5],
     ['dust', 'Sand and dust', 0, 2],
     ['size', 'Size of the next one', 0.5, 1.5],
+    ['cover', 'Fixed sand above it, m (0 = free)', 0, 90, 1],
+    ['wind', 'Wind on the flying sand', -2, 2],
+    ['hour', 'Time of day', 5, 21],
   ];
   const btn = (id, n) => `<button data-k="${id}">${n}</button>`;
   box.innerHTML =
     '<b>Harrow study</b>' +
     btn('start', 'Start encounter') +
+    btn('proof', 'Test scene 417') +
     '<div class="g">' +
     btn('young', 'Add young') +
     btn('adult', 'Add adult') +
@@ -92,21 +130,31 @@ export function toggleStudy() {
     btn('down', 'Go deep') +
     btn('near', 'Near surface') +
     btn('feed', 'Hunt dredge') +
+    btn('skim', 'Show its back') +
     btn('rise', 'Break out') +
     btn('back', 'Go home') +
     btn('watch', 'Watch') +
     '</div>' +
     S1.map(
-      ([k, n, a, b]) =>
-        `<label>${n}<output></output><input type="range" data-s="${k}" min="${a}" max="${b}" step="0.05" value="${CFG[k]}"></label>`,
+      ([k, n, a, b, st = 0.05]) =>
+        `<label>${n}<output></output><input type="range" data-s="${k}" min="${a}" max="${b}" step="${st}" value="${k == 'hour' ? hour : CFG[k]}"></label>`,
     ).join('') +
     [
+      ['freeze', 'Freeze the harrows and the ground'],
       ['xray', 'Show the body in the sand'],
       ['marks', 'Path, tremors and states'],
       ['habitat', 'Map of places it can live'],
     ]
       .map(([k, n]) => `<label class="c"><input type="checkbox" data-c="${k}">${n}</label>`)
       .join('') +
+    `<div class="g">${btn('tick', 'One step')}</div><label>Ground<select data-v>${[
+      'Normal',
+      'Grey sand',
+      'Height',
+      'Support',
+    ]
+      .map((n, i) => `<option value="${i}">${n}</option>`)
+      .join('')}</select></label>` +
     '<canvas width="220" height="220" hidden></canvas><pre></pre>' +
     panelHtml();
   document.body.append(box);
@@ -122,6 +170,8 @@ export function toggleStudy() {
     if (!k) return;
     e.target.blur();
     if (k == 'start') return startEncounter();
+    if (k == 'proof') return proof();
+    if (k == 'tick') return void (clock.once = 3);
     if (k == 'watch') return toggleWatch();
     if (/young|adult|ancient/.test(k)) {
       const h = addHarrow(k);
@@ -136,7 +186,12 @@ export function toggleStudy() {
   };
   box.oninput = (e) => {
     if (e.target.dataset.l) return panelInput(e.target);
-    const { s, c } = e.target.dataset;
+    const { s, c, v } = e.target.dataset;
+    if (v !== undefined) CFG.view = +e.target.value;
+    if (s == 'hour') {
+      setHour(+e.target.value);
+      return void (e.target.previousElementSibling.textContent = (+e.target.value).toFixed(1));
+    }
     if (s) {
       CFG[s] = +e.target.value;
       e.target.previousElementSibling.textContent = CFG[s].toFixed(2);
@@ -147,9 +202,13 @@ export function toggleStudy() {
   box.onchange = (e) => e.target.blur();
   box
     .querySelectorAll('[data-s]')
-    .forEach((i) => (i.previousElementSibling.textContent = CFG[i.dataset.s].toFixed(2)));
+    .forEach(
+      (i) =>
+        (i.previousElementSibling.textContent = (i.dataset.s == 'hour' ? hour : CFG[i.dataset.s]).toFixed(2)),
+    );
 }
 let mt = 0;
+const under = {};
 export function studyTick(dt) {
   if (!box || box.hidden) return;
   box.style.display = state.playing && !state.sea ? '' : 'none';
@@ -160,7 +219,8 @@ export function studyTick(dt) {
       `${h.kind} ${h.id}, ${Math.round(h.L)} m long\n${STATES[h.st]}${h.br ? ' ' + Math.round(h.br.q * 100) + ' %' : ''}\n` +
       `speed ${(h.v * 3.6).toFixed(0)} km/h, depth ${h.dep.toFixed(0)} m\nridge ${Math.max(...h.ridge.map((q) => q.a)).toFixed(1)} m, sure ${(h.sure * 100).toFixed(0)} %\n` +
       `hears ${h.hears ? h.hears.s.id + ' ' + h.hears.q.toFixed(2) : 'nothing'}\nfrom you ${(away(h, S.p) / 1000).toFixed(1)} km\n` +
-      `grains ${load.spray} spray, ${load.clump} clumps,\n ${load.dust} dust\nbody ${Math.round(info.tris / 1000)} k triangles\nground layer ${win.ms.toFixed(1)} ms a step`;
+      `sand above it ${(h.dep - h.Hh).toFixed(0)} m\nmoved ${(events.rise / 1000).toFixed(1)} up, ${(events.spill / 1000).toFixed(1)} back,\n ${(events.slide / 1000).toFixed(1)} sliding (1000 m³/s)\nbelow you: support ${surfaceAt(S.p.x, S.p.z, under).support.toFixed(2)}\n` +
+      `grains ${load.spray} spray, ${load.clump} clumps,\n ${load.dust} dust\nbody ${Math.round(info.tris / 1000)} k triangles\nground layer ${win.ms.toFixed(1)} ms a step\n ${win.kb | 0} kB sent, ${trails.length} old wakes`;
   if (CFG.habitat && (mt -= dt) < 0) {
     mt = 1;
     drawMap();

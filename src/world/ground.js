@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { PI, V3, clamp } from '../core/util.js';
 import { CELL, GD, GN as TG, H, HD, HDA, N, P, RD, ROCK, at } from './terrain.js';
-import { COMMON, HF, U, scene, tex } from '../core/renderer.js';
+import { COMMON, HF, SHIFT, U, scene, tex } from '../core/renderer.js';
 
 const GN = 256;
 function ringGeo(hole) {
@@ -23,7 +23,7 @@ function ringGeo(hole) {
   return g;
 }
 const terrV = `precision highp float;precision highp sampler2D;uniform sampler2D uH,uN,uHd;uniform vec3 uLev,uCam;varying vec3 vW;
-uniform sampler2D uDf;uniform vec4 uDfC;vec2 dfT(vec2 p){vec2 q=p-uDfC.xy;q-=${P}.*floor(q/${P}.+.5);float m=max(abs(q.x),abs(q.y));if(uDfC.z<.5||m>2030.)return vec2(0.);return textureLod(uDf,(p/4.+.5)/1024.,0.).rg*(1.-smoothstep(1850.,2030.,m));}
+${SHIFT}
 float hh(ivec2 i){return texelFetch(uH,i&${N - 1},0).r;}
 vec4 cw(float f){return vec4(((2.-f)*f-1.)*f,(3.*f-5.)*f*f+2.,((4.-3.*f)*f+1.)*f,(f-1.)*f*f)*.5;}
 float ht(vec2 p){p/=${CELL}.;vec2 b=floor(p);ivec2 i=ivec2(b);vec4 x=cw(p.x-b.x),y=cw(p.y-b.y);float s=0.;for(int q=0;q<4;q++){s+=y[q]*dot(x,vec4(hh(i+ivec2(-1,q-1)),hh(i+ivec2(0,q-1)),hh(i+ivec2(1,q-1)),hh(i+ivec2(2,q-1))));}return s;}
@@ -32,16 +32,23 @@ void main(){vec2 g=position.xz;float e=max(abs(g.x),abs(g.y))/${GN / 2}.;g-=mod(
  y+=dfT(p).x;vW=vec3(p.x,max(y,0.),p.y);gl_Position=projectionMatrix*viewMatrix*vec4(vW,1.);}`;
 const terrF =
   COMMON +
-  `uniform sampler2D uG,uMk,uHd,uCm;uniform float uNight;uniform vec4 uFd[2],uGlow[2];uniform float uGust;uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;uniform vec4 uHw;
-uniform sampler2D uDf;uniform vec4 uDfC;vec2 dfT(vec2 p){vec2 q=p-uDfC.xy;q-=P*floor(q/P+.5);float m=max(abs(q.x),abs(q.y));if(uDfC.z<.5||m>2030.)return vec2(0.);return textureLod(uDf,(p/4.+.5)/1024.,0.).rg*(1.-smoothstep(1850.,2030.,m));}
+  `uniform sampler2D uG,uMk,uHd,uCm;uniform float uNight;uniform vec4 uFd[2],uGlow[2];uniform float uGust;uniform sampler2D uMask;uniform mat4 uMaskM;uniform float uMaskL;varying vec3 vW;uniform vec4 uHw;uniform float uWm;
+#ifdef HOLE
+uniform vec4 uHo[2],uHo2[2];
+#endif
+${SHIFT}
 vec2 fwP;float lodP;vec3 nl(vec2 p,float s){return textureLod(uNoise,p/s,max(lodP-log2(s),0.)).rgb;} // for use inside branches
 // Wind ripples: k = whole waves across the map, w = bend. Long slope to windward, short steep lee. Returns the crest.
 float rip(vec2 p,vec2 k,float w,float a,inout vec2 s){float c=dot(p,k)/P,fw=dot(abs(k),fwP)/P,f=1.-smoothstep(.12,.42,fw);if(f<=0.)return 0.;float x=fract(c+w),lee=smoothstep(.66,.78,x)*(1.-smoothstep(.92,1.,x));s+=normalize(k)*(.2-.78*lee)*a*f;return (smoothstep(.2,.68,x)*(1.-smoothstep(.7,.95,x))-.35)*f*min(a*6.,1.);}
 vec3 sm(vec2 p,float s){return textureLod(uNoise,p/s,3.2).rgb;} // broad bends only
 // marks: r = pressed by tracks, g = dug, b = waste sand, a = fulgur taken
 vec4 mk(vec2 p){for(int i=0;i<2;i++){vec2 q=p-uFd[i].xy;q-=P*floor(q/P+.5);if(uFd[i].w>.5&&max(abs(q.x),abs(q.y))<510.)return texture2D(uMk,vec2((q.x/1024.+.5+float(i))*.5,q.y/1024.+.5));}return vec4(0.);}
-void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.xy;float D=length(vW-uCam);if(t.z>.01)s+=texture2D(uHd,(p/4.+.5)/${HD}.).gb*t.z*${HDA}.*(1.-smoothstep(900.,2600.,D));vec3 V=(uCam-vW)/D;
- vec2 df=dfT(p);if(abs(df.x)+df.y>.004){float e=max(4.,D*.0016);s+=vec2(dfT(p+vec2(e,0.)).x-dfT(p-vec2(e,0.)).x,dfT(p+vec2(0.,e)).x-dfT(p-vec2(0.,e)).x)/(2.*e);}
+void main(){vec2 p=vW.xz;
+#ifdef HOLE
+ for(int i=0;i<2;i++)if(uHo2[i].z>.5){vec2 q=p-uHo[i].xy;q-=P*floor(q/P+.5);if(max(abs(q.x),abs(q.y))<uHo2[i].y*1.3){float c=cos(uHo[i].z),s=sin(uHo[i].z);vec2 e=vec2(q.x*c-q.y*s,q.x*s+q.y*c)/uHo2[i].xy;float t=atan(e.y,e.x),k=uHo[i].w;if(length(e)<1.+.05*sin(t*3.+k)+.03*sin(t*7.+k*2.3)+.012*sin(t*13.+k*1.7))discard;}}
+#endif
+ vec2 uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.xy;float D=length(vW-uCam);if(t.z>.01)s+=texture2D(uHd,(p/4.+.5)/${HD}.).gb*t.z*${HDA}.*(1.-smoothstep(900.,2600.,D));vec3 V=(uCam-vW)/D;
+ vec3 dq=dfQ(p);vec2 df=dq.xy;if(abs(df.x)+df.y>.004){float e=max(D>1800.?16.:4.,D*.0016);s+=vec2(dfT(p+vec2(e,0.)).x-dfT(p-vec2(e,0.)).x,dfT(p+vec2(0.,e)).x-dfT(p-vec2(0.,e)).x)/(2.*e);}
  vec3 n0=normalize(vec3(-s.x,1.,-s.y));float sl=length(s),lh=t.w;
  fwP=fwidth(p);lodP=8.+log2(max(.5*(length(dFdx(p))+length(dFdy(p))),1e-4));vec3 q1=nz(p,2048.),q2=nz(p,256.),q3=nz(p,32.),q4=nz(p,4.);
  float rock=smoothstep(.02,.2,t.z)*smoothstep(.6,.85,sl+(q3.r-.5)*.25+(q2.g-.5)*.2);
@@ -108,7 +115,7 @@ void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.
    if(D<160.)sand+=vec3(.5,.22,.09)*step(.965,textureLod(uNoise,p*1.3,0.).a)*o*(1.-smoothstep(20.,160.,D))*lit;}
   sand=mix(sand,sand*vec3(.70,.68,.67),km.g*.75);sand=mix(sand,vec3(.55,.43,.32)*(.86+.28*q3.r),clamp(km.b,0.,1.)*.8);sand*=1.-km.r*.22;
   if(df.y>.01){ // fresh sand: darker, broken into lumps, and it runs down the slopes
-   float ch=clamp(df.y*(1.3+smoothstep(1200.,3000.,D)*.9),0.,1.)*(1.-rock);vec2 fd=s/max(sl,.05)*min(sl*2.2,1.)*(9.+D*.004);float f1=fract(uTime*.42),f2=fract(f1+.5),mxx=abs(f1*2.-1.),sz=D<900.?14.:60.;
+   float ch=clamp(df.y*(1.3+smoothstep(1200.,3000.,D)*.9),0.,1.)*(1.-rock);float mv=smoothstep(.05,.9,dq.z);vec2 fd=s/max(sl,.05)*min(sl*2.2,1.)*(9.+D*.004)*(.12+.88*mv);float f1=fract(uTime*.42),f2=fract(f1+.5),mxx=abs(f1*2.-1.),sz=D<900.?14.:60.;
    float fl=mix(nl(p+fd*f1,sz).r,nl(p+fd*f2,sz).r,mxx),fg=mix(nl(p+fd*f1,sz*.27).g,nl(p+fd*f2,sz*.27).g,mxx);
    sand=mix(sand,vec3(.375,.225,.125)*(.45+.75*fl+.4*fg),ch*.7);sand*=1.-.35*ch*smoothstep(.52,.36,fl)*(1.-smoothstep(1500.,5000.,D));
    n=normalize(n+vec3(fl-.5,0.,fg-.5)*ch*.55*(1.-smoothstep(400.,2500.,D)));}
@@ -125,8 +132,17 @@ void main(){vec2 p=vW.xz,uv=(p/${CELL}.+.5)/TN;vec4 t=texture2D(uN,uv);vec2 s=t.
   col+=sand*vec3(1.,.66,.36)*lamp*.55;
   for(int i=0;i<2;i++){vec2 q=p-uGlow[i].xy;q-=P*floor(q/P+.5);float g=uGlow[i].w;if(g>0.)col+=sand*vec3(1.,.74,.48)*g*.55*exp(-dot(q,q)/3000.);}
  }
- gl_FragColor=vec4(fogIt(col,vW),1.);}`;
+ if(uWm>.5){vec3 g=vec3(.42)*(uSunE*lit*max(dot(n0,uSun),0.)/3.14+amb(n0));if(uWm>1.5)g=mix(g,df.x>0.?vec3(.8,.35,.1):vec3(.1,.3,.8),clamp(abs(df.x)/9.,0.,.85));if(uWm>2.5)g=mix(g,vec3(.1,.7,.2),.6*step(.05,df.y));col=g;}
+ gl_FragColor=vec4(fogIt(col,vW),1.);if(uWm>3.5)gl_FragColor=vec4(floor(vW.y/256.)/255.,floor(mod(vW.y,256.))/255.,fract(vW.y),1.); // 4 = plain height, for the check of the collisions
+}`;
 export const rings = [];
+/* A second version of the ground that can have holes. It is slower, so it is used only while a hole is open */
+let cut = false;
+export function cutGround(on) {
+  if (on == cut) return;
+  cut = on;
+  rings.forEach((b) => (b.material = on ? b.cut : b.whole));
+}
 export function buildTerrain() {
   const g0 = ringGeo(false),
     g1 = ringGeo(true);
@@ -139,6 +155,13 @@ export function buildTerrain() {
       b = new THREE.Mesh(l ? g1 : g0, m);
     b.frustumCulled = false;
     b.step = 4 * 2 ** l;
+    b.whole = m;
+    b.cut = new THREE.ShaderMaterial({
+      vertexShader: terrV,
+      fragmentShader: terrF,
+      uniforms: m.uniforms,
+      defines: { HOLE: 1 },
+    });
     b.renderOrder = l;
     rings.push(b);
     scene.add(b);

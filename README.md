@@ -16,7 +16,7 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 
 | A harrow breaks out beside a dredge | Its ridge moves through the sand |
 |---|---|
-| ![A harrow in a cloud of dust behind a dredge](docs/harrow.jpg) | ![A moving ridge of sand at sunset](docs/wake.jpg) |
+| ![A harrow breaks out and the ground opens under a dredge](docs/harrow.jpg) | ![A moving ridge of sand at sunrise, seen from 500 m](docs/wake.jpg) |
 
 | Vael, the floating stone of Orrin | The F-22A with its afterburner |
 |---|---|
@@ -156,6 +156,33 @@ In the menu, set **Start** to **Harrow encounter**. Or push I during a flight, t
 One dredge works and one adult harrow waits 2 km away. The harrow hears the dredge, follows it, breaks out beside it and dives again. This takes about two and a half minutes. Push R to watch. A lark can see the harrow and call a Drover by itself. You can also call one early (O near the dredge).
 
 The study panel can add harrows, force each kind of behaviour, show the path, tremors and habitat, and change speed, depth, ground movement, dust and size. The fixed values are in `src/world/harrow/config.js`.
+
+### The moving ground
+
+The ridge is real ground, not a picture. The drawn sand and the collisions read the same height.
+
+- **Ridge:** a blunt bow, a long back and two shoulders move with the harrow. When it goes deep, the ridge sinks. The old wake stays where it was made.
+- **Wake:** a trench with low side walls. Steep sand slides down to 32 degrees. The wind slowly fills the trench.
+- **Flying sand:** clumps, grains and dust come only from ground that moves. The limits are 900, 3,000 and 300.
+- **Openings:** when a harrow breaks out, the ground opens into a real hole with an inner wall. Nothing can stand on the hole. Later it closes to a shallow bowl.
+- **Mouth:** a low oval, wider on one side, with moving rim plates, folded skin, rows of rakes and a dark throat.
+- **Dredge:** it leans to the corners that lose their ground.
+
+### Test scene 417
+
+Push I, then select **Test scene 417**. You are 500 m up, a shallow harrow crosses about 1 km ahead, and a dredge works about 2 km from it. The scene uses a fixed random seed.
+
+The panel can also freeze the animals and the ground, go one step, fix the depth of sand above the back, turn the wind round, change the time of day, and show the ground as grey sand, height or support.
+
+| Setting | Value | Where |
+|---|---|---|
+| Cruise and top speed, adult | 15 and 25 m/s | `KINDS` |
+| Speed gain | 1.5 m/s² | `MOVE.acc` |
+| Highest ridge, adult | 13.5 m | `SAND.lift` |
+| Full ridge / no ridge | 5 m / 65 m of sand above the back | `SAND.near`, `SAND.deep` |
+| Time until a wake is half as deep | 75 s | `SAND.half` |
+| Starts to follow / gives up | 0.22 / 0.12 | `SENSE.on`, `SENSE.off` |
+| Reach of a working dredge | 1,600 m | `SENSE.range` |
 
 A harrow cannot enter rock, the city or the landing pads. If you park on deep sand, you get a warning long before it arrives. Take off to escape.
 

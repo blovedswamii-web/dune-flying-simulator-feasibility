@@ -4,7 +4,8 @@ import { $, clamp, sin, ss } from './util.js';
 import { S, ST, state } from './state.js';
 import { AC, au } from './sound.js';
 import { cam } from './renderer.js';
-import { slides } from '../world/harrow/shift.js';
+import { events, slides } from '../world/harrow/shift.js';
+import { wrap } from '../world/terrain.js';
 import { focus, focusD } from '../world/harrow/manager.js';
 
 let V = null,
@@ -17,7 +18,8 @@ function make() {
     body = AC.createGain(); // through the wheels and the seat
   far.type = 'lowpass';
   out.gain.value = body.gain.value = 0;
-  out.connect(late).connect(far).connect(au.out);
+  const pan = AC.createStereoPanner();
+  out.connect(late).connect(far).connect(pan).connect(au.out);
   body.connect(au.out);
   const nz = (to, ty, f, q, rate) => {
     const s = AC.createBufferSource(),
@@ -34,7 +36,16 @@ function make() {
     s.start(0, Math.random() * 2);
     return { s, b, g };
   };
+  // three places where sand still falls. They stay where they are when the animal has gone
+  const spots = [0, 1, 2].map((i) => {
+    const p = AC.createStereoPanner(),
+      n = nz(p, 'bandpass', 1500 + 700 * i, 0.4, 0.8 + 0.15 * i);
+    p.connect(au.out);
+    return { ...n, p, x: 0, z: 0, v: 0 };
+  });
   return {
+    pan,
+    spots,
     out,
     late,
     far,
@@ -68,6 +79,34 @@ function breath(g, k) {
     o.stop(t + 5.6);
   }
 }
+/* -1 left to 1 right of the camera, less for things that are close */
+function side(x, z) {
+  const e = cam.matrixWorld.elements,
+    dx = wrap(x - cam.position.x),
+    dz = wrap(z - cam.position.z);
+  return clamp((0.8 * (dx * e[0] + dz * e[2])) / (Math.hypot(dx, dz) + 120), -0.8, 0.8);
+}
+let nextS = 0,
+  waitS = 0;
+function collapse(dt, s, cab) {
+  waitS -= dt;
+  const q = events.L[0];
+  if (q && waitS < 0 && events.slide > 250) {
+    waitS = 1.4;
+    Object.assign(V.spots[nextS], { x: q[0], z: q[2], v: clamp(events.slide / 2500, 0.25, 1) });
+    nextS = (nextS + 1) % 3;
+  }
+  for (const p of V.spots) {
+    p.v *= Math.exp(-dt / 3.5);
+    const D = Math.hypot(
+      wrap(p.x - cam.position.x),
+      wrap(p.z - cam.position.z),
+      cam.position.y - (focus?.g || 0),
+    );
+    s(p.g.gain, p.v < 0.01 ? 0 : (0.16 * p.v * cab) / (1 + (D / 220) ** 1.6));
+    s(p.p.pan, side(p.x, p.z));
+  }
+}
 export function harrowSound(dt) {
   if (!au || !dt) return;
   const h = focus,
@@ -80,6 +119,7 @@ export function harrowSound(dt) {
     s = (p, v, k = 0.25) => isFinite(v) && p.setTargetAtTime(v, t, k);
   if (!on || !$('snd').checked) {
     s(V.out.gain, 0);
+    for (const p of V.spots) s(p.g.gain, 0);
     return s(V.body.gain, 0);
   }
   const D = focusD,
@@ -96,13 +136,15 @@ export function harrowSound(dt) {
     q = 1 / (1 + (D / (330 * h.k + 90)) ** 1.5),
     e = h.br ? ss(0.12, 0.33, h.br.q) * (1 - ss(0.62, 1, h.br.q)) : 0,
     act = clamp(ridge * 0.6 + 0.2) * clamp(0.3 + h.v / 16);
+  s(V.pan.pan, side(h.x, h.z));
+  collapse(dt, s, cab);
   s(V.out.gain, 1.7 * q * cab * (1 - 0.45 * ST.near));
   s(V.far.frequency, (120 + 7000 * Math.exp(-D / 650)) * cab);
   s(V.deep.g.gain, 0.5 * act + 0.7 * e);
   s(V.grind.g.gain, 0.24 * act * (0.8 + 0.2 * sin(t * 0.7)) + 0.5 * e);
   s(V.beat.g.gain, (0.2 + 0.5 * act) * (0.5 + 0.5 * sin(h.phase * 3)) ** 2, 0.06);
   s(V.grain.g.gain, 0.1 * clamp(ridge) + 0.34 * open);
-  s(V.fall.g.gain, 0.09 * (h.shed || 0) + 0.02 * clamp(slides.n / 60) + 0.1 * e);
+  s(V.fall.g.gain, 0.09 * (h.shed || 0) + 0.02 * clamp(slides.n / 2500) + 0.1 * e);
   s(V.skin.g.gain, 0.14 * open * clamp(Math.abs(h.w) * 60 + 0.25) * (0.5 + 0.5 * sin(t * 2.3)));
   s(V.skin.b.frequency, 330 + 140 * sin(t * 0.31));
   // the wheels stand on the ground that shakes

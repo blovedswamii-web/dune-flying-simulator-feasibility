@@ -17,6 +17,15 @@ function carry(ax, az, dx, dz) {
   for (let i = 1; i < 8; i++) if (clearAt(ax + (dx * i) / 8, az + (dz * i) / 8) <= 0) c *= 0.55;
   return c;
 }
+/* One source, as it is heard from a place */
+export function heard(s, x, z) {
+  const dx = wrap(s.x - x),
+    dz = wrap(s.z - z);
+  return {
+    s,
+    q: ((s.power * s.rhythm * s.contact) / (1 + (hypot(dx, dz) / s.range) ** 2)) * carry(x, z, dx, dz),
+  };
+}
 export function loudest(x, z, far) {
   let b = null,
     q = 0;
@@ -25,9 +34,9 @@ export function loudest(x, z, far) {
       dz = wrap(s.z - z),
       D = hypot(dx, dz);
     if (D > far) continue;
-    const v = ((s.power * s.rhythm * s.contact) / (1 + (D / s.range) ** 2)) * carry(x, z, dx, dz);
-    if (v > q) {
-      q = v;
+    const v = heard(s, x, z);
+    if (v.q > q) {
+      q = v.q;
       b = s;
     }
   }

@@ -80,7 +80,10 @@ export const U = {
   uDzOn: { value: 0 },
   uGust: { value: 0.3 },
   uDf: { value: null }, // ground moved by a harrow: height, disturbance
-  uDfC: { value: new THREE.Vector4() }, // middle of that layer, on
+  uDfC: { value: new THREE.Vector4() }, // middle of that layer, on, blend between its two states
+  uWm: { value: 0 }, // ground for checks: 1 grey, 2 height, 3 support
+  uHo: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // open holes: x, z, heading, seed
+  uHo2: { value: [new THREE.Vector4(), new THREE.Vector4()] }, // half width, half length, on
   uHw: { value: new THREE.Vector4(0, 0, 0, 0) }, // the harrow near the surface: place, reach, on
   uHz: { value: null }, // its shadow depth
   uHzM: { value: new THREE.Matrix4() },
@@ -114,6 +117,11 @@ const ATM = `uniform float uSea;const vec3 bR=vec3(4.6,10.8,26.5)*1e-6;
 #define bA mix(vec3(.8,2.2,5.6)*1e-6,vec3(1.6,.9,1.3)*1e-6,uSea)
 const float HR=8000.,HM=1500.,RG=6360e3,RA=6430e3;
 float hitS(vec3 o,vec3 d,float r){float b=dot(o,d);return -b+sqrt(max(b*b-dot(o,o)+r*r,0.));}`;
+/* Height change and disturbance of the ground that harrows move. Layer 0 = near, 1 = the whole map */
+export const SHIFT = `uniform highp sampler2DArray uDf;uniform vec4 uDfC;
+vec3 dfQ(vec2 p){vec2 q=p-uDfC.xy;q-=${P}.*floor(q/${P}.+.5);float m=max(abs(q.x),abs(q.y)),e=uDfC.z<.5?0.:1.-smoothstep(1850.,2030.,m);vec3 r=vec3(0.);
+ if(e>0.){vec4 t=textureLod(uDf,vec3((p/4.+.5)/1024.,0.),0.);r=vec3(mix(t.r,t.g,uDfC.w),t.ba)*e;}if(e<1.)r+=vec3(textureLod(uDf,vec3((p/32.+.5)/1024.,1.),0.).gb,0.)*(1.-e);return r;}
+vec2 dfT(vec2 p){return dfQ(p).xy;}`;
 export const COMMON = `precision highp float;precision highp sampler2D;
 uniform sampler2D uSky,uNoise,uN,uD,uDz,uCs;uniform mat4 uCsM;uniform vec4 uCity;uniform mat4 uDzM;uniform float uDzOn,uDm;uniform vec3 uSun,uSunE,uGround,uCam;uniform float uTime,uHaze;uniform vec4 uSt,uFl;uniform vec3 uStC;
 const float P=${P}.,TN=${N}.;const vec2 WD=vec2(${WIND.x.toFixed(5)},${WIND.z.toFixed(5)});

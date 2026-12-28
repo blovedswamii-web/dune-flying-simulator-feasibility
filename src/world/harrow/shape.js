@@ -24,6 +24,7 @@ class Skin {
     this.p = [];
     this.n = [];
     this.c = [];
+    this.o = []; // way that a point moves when the mouth opens, and its delay
     this.i = [];
     let r = seed;
     this.rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
@@ -38,6 +39,7 @@ class Skin {
         P.push(q.p);
         this.p.push(...q.p);
         this.c.push(...q.c);
+        this.o.push(...(q.o || [0, 0, 0, 0]));
       }
     const at = (i, j) => P[clamp(j, 0, nv) * (nu + 1) + clamp(i, 0, nu)];
     for (let j = 0; j <= nv; j++)
@@ -68,6 +70,7 @@ class Skin {
     g.setAttribute('position', F(this.p, 3));
     g.setAttribute('normal', F(this.n, 3));
     g.setAttribute('aC', F(this.c, 4));
+    g.setAttribute('aO', F(this.o, 4));
     g.setIndex(this.i);
     return g;
   }
@@ -163,7 +166,7 @@ export function harrowGeo(seed, lod) {
       (p) => [p[0], -50, p[2]],
     );
   prow(K, lod);
-  comb(K, lod);
+  mouth(K, lod);
   return K.done();
 }
 /* The plough: one heavy shield over the head, longer on its left side and worn at the front */
@@ -204,44 +207,128 @@ function prow(K, lod) {
     (p) => [p[0] * 0.5, 0, p[2] + 20],
   );
 }
-/* Under the plough: a closed face and a comb of long tines that rakes the glass out of the sand */
-function comb(K, lod) {
+/* The mouth: a low oval, wider on its left side, set back under the plough. It is a real cavity.
+   MOUTH(a, z) = the edge of the opening at depth z behind the lip. open = how much farther it goes when it feeds */
+const oval = (a, z) => {
+  const c = cos(a),
+    s = sin(a),
+    q = 1 - 0.5 * ss(8, 78, z); // narrower toward the throat
+  return {
+    x: -4 * q + pw(s, 0.8) * (s < 0 ? 31 : 25) * q,
+    y: 1 + (c > 0 ? 6.4 * c ** 0.8 : -6 * (-c) ** 0.7) * q,
+    ox: s * 6 * q,
+    oy: (c > 0 ? 3.2 : -4.6) * abs(c) ** 0.7 * q,
+  };
+};
+function mouth(K, lod) {
+  const nu = [66, 36, 18][lod];
+  // from the skin to the lip
   K.grid(
-    [44, 28, 16][lod],
-    5,
+    nu,
+    4,
     (u, v) => {
-      const [x, y] = skin(0, (u * 2 - 1) * PI, 0),
-        q = Math.sqrt(1.0004 - v);
-      return { p: [x * q, y * q, -7 * v], c: [SKIN.muscle, 0.6 - 0.35 * v, 0.4, 0] };
+      const a = (u * 2 - 1) * PI,
+        [x, y] = skin(0, a, 0),
+        m = oval(a, 0),
+        q = v ** 0.8;
+      return {
+        p: [x + (m.x - x) * q, y + (m.y - y) * q, -6.5 * sin(v * 2.2)],
+        c: [SKIN.muscle, 0.75 - 0.25 * v, 0.4, 0],
+        o: [m.ox * q, m.oy * q, -2.5 * v, 0.1],
+      };
     },
     1,
-    () => [0, 0, 30],
+    () => [0, 0, 40],
+  );
+  // folded skin: the folds are deep when it is shut and flat when it is open
+  K.grid(
+    lod ? nu : nu * 2,
+    [16, 9, 4][lod],
+    (u, v) => {
+      const a = (u * 2 - 1) * PI,
+        z = 90 * v,
+        m = oval(a, z),
+        f = lod > 1 ? 0 : (0.5 + 0.5 * cos(a * 30 + 2 * sin(a * 3))) * ss(0, 0.06, v) * ss(1, 0.4, v),
+        r = 1 - 0.16 * f - 0.05 * abs(sin(z * 0.23)) * ss(0.2, 0.4, v);
+      return {
+        p: [m.x * r, 1 + (m.y - 1) * r, -5.2 + z],
+        c: [SKIN.muscle, (0.55 - 0.25 * f) * exp(-z / 24), 0.3, 0],
+        o: [m.ox + m.x * 0.14 * f, m.oy + (m.y - 1) * 0.14 * f, -2.5 * (1 - v), 0.2 + 0.5 * v],
+      };
+    },
+    -1,
+    (p) => [-4, 1, p[2]],
+  );
+  // the end of the throat, without light
+  K.grid(
+    nu,
+    1,
+    (u, v) => {
+      const m = oval((u * 2 - 1) * PI, 84.8);
+      return { p: [-2 + (m.x + 2) * v, 1 + (m.y - 1) * v, 84.8], c: [SKIN.muscle, 0, 0, 0] };
+    },
+    -1,
+    () => [0, 0, 200],
   );
   if (lod == 2) return;
-  for (let row = 0; row < 3; row++)
-    for (let i = 0; i < 19; i++) {
-      const u = (i + (row % 2) * 0.5) / 9.5 - 1 + 0.03 * (K.rnd() - 0.5),
-        x0 = u * (44 - row * 3),
-        z0 = -26 + 15 * row + 24 * abs(u) ** 1.7,
-        y0 = 9 - 13 * abs(u) ** 2.4,
-        len = (21 + 9 * K.rnd()) * (1 - 0.35 * abs(u)),
-        r0 = 1.5 + 0.7 * K.rnd(),
-        shade = 0.8 - 0.2 * row;
-      K.grid(
-        lod ? 4 : 7,
-        lod ? 3 : 7,
-        (a, v) => {
-          const q = a * 2 * PI,
-            r = r0 * (1 - 0.8 * v ** 1.5);
-          return {
-            p: [x0 + cos(q) * r, y0 - len * v, z0 + sin(q) * r * 1.5 + 11 * v * v],
-            c: [SKIN.raker, shade * (0.5 + 0.5 * v), K.rnd() * 0.2 + 0.4, v],
-          };
-        },
-        1,
-        (p) => [x0, p[1], z0 + 11 * ((y0 - p[1]) / len) ** 2],
-      );
-    }
+  // rim plates: worn blocks, each on its own joint. They move apart one after the other
+  const N = 23;
+  for (let i = 0; i < N; i++) {
+    const a = ((i + 0.5 + 0.2 * (K.rnd() - 0.5)) / N) * 2 * PI - PI,
+      half = (PI / N) * (0.8 + 0.16 * K.rnd()),
+      long = 5.5 + 3.5 * K.rnd(),
+      thick = 1.5 + 0.8 * K.rnd(),
+      late = 0.32 * K.rnd();
+    if (K.rnd() < 0.05) continue;
+    K.grid(
+      lod ? 2 : 4,
+      lod ? 3 : 6,
+      (u, v) => {
+        const b = a + (u * 2 - 1) * half * (1 - 0.35 * v * v),
+          m = oval(b, 0),
+          h = sin(v * PI),
+          k = 1 + (0.07 + 0.025 * thick * h) * (1 - v * 0.9);
+        return {
+          p: [m.x * k, 1 + (m.y - 1) * k * (1 + 0.1 * h), -4.5 - h * thick - long * 0.55 * v],
+          c: [SKIN.plate, 0.5 + 0.4 * h, 0.3 + 0.4 * K.rnd() * 0.2, v > 0.8 ? 0.95 : 0.35],
+          o: [m.ox * 1.08, m.oy * 1.12, 1.5 * v, late],
+        };
+      },
+      1,
+      (p) => [p[0] * 0.8, p[1] * 0.8, 20],
+    );
+  }
+  // rakes: rows of fine tines from the roof and the floor that cross in the middle and bend inward
+  for (let row = 0; row < 4; row++)
+    for (const up of [1, -1])
+      for (let i = 0; i < 21; i++) {
+        const u = (i + (row % 2) * 0.5) / 10.5 - 1 + 0.03 * (K.rnd() - 0.5),
+          z0 = 6 + row * 9 + 5 * abs(u),
+          a = up > 0 ? u * 1.25 : PI - u * 1.25,
+          m = oval(a, z0),
+          len = (7 + 3.5 * K.rnd()) * (1 - 0.35 * u * u),
+          r0 = 0.55 + 0.4 * K.rnd(),
+          late = 0.25 + 0.3 * K.rnd();
+        K.grid(
+          lod ? 3 : 5,
+          lod ? 2 : 5,
+          (q, v) => {
+            const b = q * 2 * PI,
+              r = r0 * (1 - 0.8 * v ** 1.5);
+            return {
+              p: [
+                m.x + cos(b) * r - m.x * 0.12 * v,
+                m.y - up * len * v,
+                z0 - 5.2 + sin(b) * r * 1.6 + 7 * v * v,
+              ],
+              c: [SKIN.raker, (0.75 - 0.12 * row) * (0.45 + 0.55 * v), 0.4 + 0.2 * K.rnd(), v],
+              o: [m.ox, m.oy * (1 - 0.25 * v), 4 * v * v, late],
+            };
+          },
+          1,
+          (p) => [m.x, p[1], z0 - 5.2 + 7 * ((m.y - p[1]) / len) ** 2],
+        );
+      }
 }
 /* Sheets of sand that run off the plough and the flanks. aC = across, down, seed, length */
 export function sheetGeo() {
