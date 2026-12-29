@@ -207,7 +207,8 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
   S.psT = psOn ? 5 : S.psT > 0 && V < 95 && !S.mode ? max(S.psT - dt, 0.5) : max(0, (S.psT || 0) - dt);
   const rec = S.psT > 0 && !I.fold && !S.mode && V < 95, // slow after a post-stall move: get the speed back
     ff = S.psT > 0 ? ss(0.1, 0.45, -vb.z / max(V, 1)) : 1; // the air turns the nose only when it comes from the front
-  if (Q.jet && !Q.ctol && A && !S.mode && !S.landed && V < 68 && !S.psT) {
+  // near the ground it adds power first (see auto), and changes mode only when that is not enough
+  if (Q.jet && !Q.ctol && A && !S.mode && !S.landed && V < (S.agl < 150 ? 58 : 68) && !S.psT) {
     S.mode = 1;
     say('Too slow for wing lift: landing mode is on');
   }
@@ -253,6 +254,29 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
         n = max(n, (g - S.p.y) / d);
       }
     S.tfa = Math.atan(n);
+    // automatic pull-up: would the hardest pull that the wings can give still touch the ground?
+    let hit = false;
+    if (Q.jet && A && !S.landed && !S.mode && !(S.hm > 0) && V > 60) {
+      const can = clamp((0.5 * 1.1 * V * V * Q.area * 1.1) / MASS - G, 1, 24),
+        roll = 0.55 + 0.5 * abs(S.bankC || 0); // time to level the wings first
+      for (const t of [0.6, 1.2, 2, 3, 4.2, 5.5]) {
+        const y = S.p.y + S.v.y * t + 0.5 * can * max(0, t - roll) ** 2;
+        if (y < topAt(S.p.x + S.v.x * t, S.p.z + S.v.z * t, t) + 7) hit = true;
+      }
+    }
+    // an approach toward rising dunes, with no runway there: break it off
+    if (Q.ctol && A && S.mode == 1 && !S.landed && !state.sea && S.agl < 90 && !onStrip(S.p.x, S.p.z)) {
+      const h0 = gAt(S.p.x, S.p.z);
+      if ([2, 3.5, 5].some((t) => gAt(S.p.x + S.v.x * t, S.p.z + S.v.z * t) - h0 > 0.09 * vh * t + 4)) {
+        S.mode = 0;
+        S.pow = max(S.pow, 1);
+        S.hold = null;
+        say('Rising ground ahead: approach stopped');
+      }
+    }
+    S.gc = hit ? 0.5 : max(0, (S.gc || 0) - dt);
+    if (hit && !S.gcOn) say('Pull up');
+    S.gcOn = S.gc > 0;
     S.av =
       A && !S.landed && !S.mode && !S.psT && abs(I.roll) < 0.05 && !I.fold ? wayOut(dt, dx, dz, sp, 0.24) : 0;
   }
@@ -265,8 +289,11 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       S.ap = clamp(S.ap + (VREF - V) * 0.02 * dt, 0.05, 0.9);
       auto = S.agl < 5 ? 0 : clamp(S.ap + (VREF - V) * 0.06, 0, 1);
     } else if (S.mode == 2) auto = 1.3;
-    else if (A && V < 88 && !S.psT) auto = max(S.pow, 1);
-  }
+    else if (A && V < 88 && !S.psT) auto = max(S.pow, S.agl < 150 ? 1.45 : 1);
+  } else if (Q.jet && A && !S.mode && !S.landed && V < 95 && S.agl < 150 && !S.psT) auto = max(S.pow, 1.45);
+  if (Q.jet && !Q.ctol && A && S.mode == 1 && !S.landed && hm < 0.95 && S.tfa > 0.08 && S.agl < 60)
+    auto = max(auto, 1.2); // the fan is not ready yet and the ground rises
+  if (S.gc > 0 && V < 150) auto = max(auto, 1.5);
   const pw =
     (auto >= 0
       ? auto
@@ -369,6 +396,13 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       tf = dep ? (S.agl < 9 ? 0 : lerp(Q.vout + 22, 7, ss(0.1, 0.3, S.tfa))) : -I.pitch * 15,
       tr = dep ? 0 : I.roll * 9;
     if (!dep && !vc && V > 12 && S.agl < 8 + V * 0.35) vt = 2.5;
+    // rising ground ahead: climb with it, and slow down when it is too steep
+    if (A && !dep && !S.landed && vc >= 0) {
+      const vh = hypot(S.v.x, S.v.z),
+        up1 = vh > 3 && S.tfa > 0 ? Math.tan(S.tfa) * max(vh, 28) : 0;
+      if (up1 > 0.4) vt = max(vt, min(up1 + 1, 9));
+      if (up1 > 6) tf = min(tf, 5);
+    }
     const kk = 1 - exp(-dt * 2.4);
     S.af = lerp(S.af, clamp((tf - vf) * 0.7, -Q.brk, dep ? Q.acc : Q.brk * 0.9), kk);
     S.ar = lerp(S.ar, clamp((tr - vr) * 0.8, -3, 3), kk);
@@ -484,7 +518,12 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
     )
       S.hold = lerp(S.hold, max(S.hold, -(1 + S.agl * 0.24) / V), 1 - exp(-dt * 5)); // flare
     {
-      const lim = lerp(Q.alim, Q.psa, S.ps);
+      // slow and without a pull on the stick: keep the wing where it lifts well. A higher nose only makes drag
+      const lim = lerp(
+        Q.jet && !S.mode && I.pitch < 0.05 && !(S.psT > 0) ? lerp(0.27, Q.alim, ss(100, 150, V)) : Q.alim,
+        Q.psa,
+        S.ps,
+      );
       if (al > lim) wp -= min((al - lim) * 9, 1.6 + Q.ps) * fast * (S.psT ? ss(45, 95, V) * ff : 1);
       // stick released after a post-stall move: the nose comes down gently so that speed builds again
       if (rec && abs(I.pitch) < 0.05) {
@@ -501,6 +540,14 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
         u = V3(0, 1, 0).applyQuaternion(qi);
       wp += r * u.x;
       wy += r * u.y;
+    }
+    if (S.gc > 0) {
+      // wings level and pull, whatever the stick says
+      wr = clamp(-bank * 3.2, -Q.rr, Q.rr);
+      wp =
+        al < lerp(0.3, Q.st * 1.15, ss(90, 150, V)) && ga < 0.6
+          ? max(wp, cos(bank) * min(0.75, (6 * G) / max(V, 60)))
+          : wp;
     }
   } else wp -= S.stall * 0.6;
   if (Q.jet) wy -= be * 1.5 * (1 - 0.92 * S.ps) * ss(15, 70, V) * ff;
@@ -548,6 +595,8 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       sl = hypot(...slope(S.p.x, S.p.z)),
       h = hypot(S.v.x, S.v.z),
       sink = -(S.v.y - (S.v.x * sx + S.v.z * sz) * 0.0);
+    if (!S.landed && S.gear <= 0.8 && !wet && sink <= 6)
+      return crash(h > 25 ? 'You touched the ground with the wheels up' : 'You landed without wheels');
     if (!S.landed && (wet || sink > 6 || h > Q.run || sl > 0.55 || up.y < 0.8))
       return crash(
         wet

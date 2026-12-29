@@ -173,6 +173,7 @@ function systems(dt, col) {
 }
 
 /* env: wind, turbulence, storm. crash and kick come from the common flight file */
+let brushed = 0; // time of the last light touch
 export function stepOrni(dt, I, env, crash, kick) {
   if (S.mode == 1) O.hover = true; // older name for the landing mode
   S.mode = 0;
@@ -248,6 +249,12 @@ export function stepOrni(dt, I, env, crash, kick) {
       (1 - 0.35 * S.tuck);
   if (assist && !S.landed) {
     const vh = hypot(S.v.x, S.v.z);
+    if (vh > 1.2 && vh <= 6 && col >= 0) {
+      // slow: only the few metres in front, so that it does not drift into a slope
+      for (const t of [0.7, 1.5, 3])
+        esc = max(esc, (gAt(S.p.x + S.v.x * t, S.p.z + S.v.z * t, t) + Q.foot + 2.5 - S.p.y) / t);
+      esc = clamp(esc, 0, 5);
+    }
     if (vh > 6) {
       let n = -1;
       for (const t of [1, 2, 3.5, 5.5, 8, 12]) {
@@ -616,6 +623,14 @@ export function stepOrni(dt, I, env, crash, kick) {
         return crash(gear > 0.6 ? 'You hit the ground too hard' : 'You landed without wheels, too hard');
       if (h > (gear > 0.6 ? 20 : 8)) return crash('You touched down too fast');
       if (up.y < 0.78) return crash('It rolled over: the ground is too steep');
+      if (assist && !S.glide && col >= 0 && (h > 5 || I.pitch < -0.3) && O.cond > 0.3) {
+        // the legs only brush the sand while it flies on: this is no landing
+        S.hy = S.p.y + 4;
+        S.v.y = max(S.v.y, 1.2);
+        if (T > brushed) (thump(sink + 0.3), kick(2.6));
+        brushed = T + 0.4;
+        return;
+      }
       S.landed = true;
       S.sink = sink;
       S.pow = min(S.pow, 0.3);
