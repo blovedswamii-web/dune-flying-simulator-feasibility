@@ -23,9 +23,8 @@ import {
 import { S, state } from '../core/state.js';
 import { say } from '../core/messages.js';
 import { gAt, wet as brine } from '../world/terrain.js';
-import { bigH } from '../world/waves.js';
-import { onStrip } from '../world/runway.js';
-import { onPad, pad } from '../world/landing.js';
+import { bigH, rollH } from '../world/waves.js';
+import { onDeck, onPad, pad } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
 import { O, TU } from '../aircraft/sirocco/tuning.js';
 import { thump, whine } from '../core/sound.js';
@@ -174,6 +173,8 @@ function systems(dt, col) {
 
 /* env: wind, turbulence, storm. crash and kick come from the common flight file */
 let brushed = 0; // time of the last light touch
+const tookBy = () =>
+  bigH(S.p.x, S.p.z) - rollH(S.p.x, S.p.z) > 40 ? 'The great wave took you' : 'A wave took you';
 export function stepOrni(dt, I, env, crash, kick) {
   if (S.mode == 1) O.hover = true; // older name for the landing mode
   S.mode = 0;
@@ -535,7 +536,7 @@ export function stepOrni(dt, I, env, crash, kick) {
     touch++;
     legF += N;
     const hs = hypot(v.x, v.z),
-      fr = min((state.sea && !onStrip(S.p.x, S.p.z) ? 0.35 : 0.75) * N, (hs * m * 3) / 4) / max(hs, 1e-3);
+      fr = min((state.sea && !onDeck() ? 0.35 : 0.75) * N, (hs * m * 3) / 4) / max(hs, 1e-3);
     a.set(-v.x * fr, N, -v.z * fr);
     F.add(a);
     Tq.add(r.cross(a).applyQuaternion(qi));
@@ -609,16 +610,9 @@ export function stepOrni(dt, I, env, crash, kick) {
     if (!S.landed) {
       const sink = max(0, -was),
         h = hypot(S.v.x, S.v.z),
-        strip = onStrip(S.p.x, S.p.z),
+        strip = onDeck(),
         deep = state.sea ? bigH(S.p.x, S.p.z) > 3 : brine(S.p.x, S.p.z) && !onPad();
-      if (deep && !strip)
-        return crash(
-          !state.sea
-            ? 'You ditched in the brine'
-            : bigH(S.p.x, S.p.z) > 40
-              ? 'The great wave took you'
-              : 'The water is too deep here',
-        );
+      if (deep && !strip) return crash(!state.sea ? 'You ditched in the brine' : tookBy());
       if (sink > (gear > 0.6 ? 6.5 : 3))
         return crash(gear > 0.6 ? 'You hit the ground too hard' : 'You landed without wheels, too hard');
       if (h > (gear > 0.6 ? 20 : 8)) return crash('You touched down too fast');
@@ -656,7 +650,6 @@ export function stepOrni(dt, I, env, crash, kick) {
     // hull against the ground
     if (gy > S.p.y - TU.belly) return crash('You hit the ground');
   }
-  if (state.sea && S.landed && !onStrip(S.p.x, S.p.z) && bigH(S.p.x, S.p.z) > 3)
-    return crash('The great wave took you');
+  if (state.sea && S.landed && !onDeck() && bigH(S.p.x, S.p.z) > 3) return crash(tookBy());
   O.legs = legF / W;
 }

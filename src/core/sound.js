@@ -7,7 +7,8 @@ import { makeHeavy } from './sound-heavy.js';
 import { O } from '../aircraft/sirocco/tuning.js';
 import { near } from '../world/lift/patrol.js';
 import { stormEdge } from '../world/landing.js';
-import { bigU } from '../world/waves.js';
+import { bigH, bigU } from '../world/waves.js';
+import { flareFar, rigFar } from '../world/rig/rig.js';
 import { ARMS, Q, kind } from '../aircraft/data.js';
 
 export function noiseHit(f, g, len, delay = 0) {
@@ -128,6 +129,9 @@ export function sound() {
       roar: nz('lowpass', 420, 0.6),
       hiss: nz('highpass', 2600, 0.4),
       wind: nz('bandpass', 500, 0.5),
+      rig: nz('lowpass', 170, 2.2),
+      fire: nz('bandpass', 330, 0.7),
+      surf: nz('lowpass', 620, 0.5),
       beat: nz('lowpass', 150, 1.2),
       tur: os('triangle', 160),
       tu2: os('sine', 610),
@@ -151,6 +155,13 @@ export function mix() {
   );
   s(au.roar.g.gain, q * (0.75 + 0.25 * sin(U.uTime.value * 1.3)));
   s(au.hiss.g.gain, ST.near * 0.11);
+  // the engines of the rig and its flare, and the surf of the rollers
+  const rd = state.sea ? rigFar(S.p) : 1e9,
+    fd = state.sea ? flareFar(S.p) : 1e9,
+    ear = state.view == 1 ? 0.45 : 1;
+  s(au.rig.g.gain, 0.75 * ear * ss(1700, 260, rd));
+  s(au.fire.g.gain, 0.9 * ear * ss(700, 60, fd) ** 2);
+  s(au.surf.g.gain, state.sea ? ear * ss(420, 30, S.p.y) * (0.12 + 0.6 * ss(4, 40, bigH(S.p.x, S.p.z))) : 0);
   // the wind is louder in a dive, and it is all that remains in a glide
   s(
     au.wind.g.gain,

@@ -24,7 +24,8 @@ import {
 import { I, S, ST, WIND, look, mouse, state } from '../core/state.js';
 import { CELL, H, N, at, city, gAt, masts, slope, station, wet, wrap } from '../world/terrain.js';
 import { U, cam, shTex } from '../core/renderer.js';
-import { bigH } from '../world/waves.js';
+import { bigH, nextRoller } from '../world/waves.js';
+import { RIG } from '../world/rig/plan.js';
 import { onPad, pad, stormEdge } from '../world/landing.js';
 import { onStrip, strip } from '../world/runway.js';
 import { rings } from '../world/ground.js';
@@ -758,7 +759,8 @@ function hoverHud(g, cx, h) {
     k = (min(1, 12 / max(l, 0.01)) * R) / 12,
     sl = onPad() ? 0 : hypot(...slope(S.p.x, S.p.z)),
     sea = (state.sea ? bigH(S.p.x, S.p.z) > 3 : wet(S.p.x, S.p.z)) && !onPad(),
-    ok = !sea && sl < 0.5;
+    roller = state.sea && !onPad() && S.agl < 160 ? nextRoller(S.p.x, S.p.z) : null,
+    ok = !sea && sl < 0.5 && !(roller < 25 && roller != null);
   g.strokeStyle = g.fillStyle = '#fff6ea';
   g.beginPath();
   g.arc(cx, y, R, 0, 7);
@@ -782,17 +784,21 @@ function hoverHud(g, cx, h) {
   g.textAlign = 'center';
   g.fillStyle = ok ? '#a9f3e8' : '#ff9b7a';
   g.fillText(
-    S.landed
-      ? 'On the ground'
-      : sea
-        ? 'Water below'
-        : !ok
-          ? 'Too steep to land'
-          : S.mode == 2
-            ? 'Leaving landing mode'
-            : S.hm < 0.98 && Q.jet
-              ? 'Opening lift fan ' + Math.round(S.hm * 100) + '%'
-              : 'Clear to land',
+    roller != null && roller < 25
+      ? S.landed
+        ? 'WAVE IN ' + Math.ceil(roller) + ' s: TAKE OFF'
+        : 'Wave in ' + Math.ceil(roller) + ' s'
+      : S.landed
+        ? 'On the ground'
+        : sea
+          ? 'Water below'
+          : !ok
+            ? 'Too steep to land'
+            : S.mode == 2
+              ? 'Leaving landing mode'
+              : S.hm < 0.98 && Q.jet
+                ? 'Opening lift fan ' + Math.round(S.hm * 100) + '%'
+                : 'Clear to land',
     cx,
     y + R + 18,
   );
@@ -892,7 +898,12 @@ function panorama(hd) {
     g.lineWidth = 3;
     g.strokeRect(x - 7, y - 7, 14, 14);
   }
-  if (!state.sea) {
+  if (state.sea) {
+    const [x, y] = pt(RIG.x, RIG.z);
+    g.strokeStyle = '#ffcf8f';
+    g.lineWidth = 4;
+    g.strokeRect(x - 10, y - 7, 20, 14);
+  } else {
     const [x, y] = pt(city.x, city.z);
     g.strokeStyle = '#ffcf8f';
     g.lineWidth = 4;

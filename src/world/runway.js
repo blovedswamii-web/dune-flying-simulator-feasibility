@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { PI, abs, cos, floor, hypot, max, min, sin } from '../core/util.js';
 import { S, state } from '../core/state.js';
 import { CELL, ROCK, arches, at, city, hAt, masts, solids, station, groves, wrap } from './terrain.js';
+import { LAGOON } from './waves.js';
 import { inst, merge, objMat, paint } from '../core/meshes.js';
 
 /* dx, dz: direction of the centre line; L, W: length and width in metres */
@@ -91,5 +92,7 @@ export function buildRunways() {
   g.rotateY(d.a || 0);
   const a = inst(g, plain, [{ x: d.x, y: d.y, z: d.z, s: 1, a: 0 }]);
   Object.assign(e, { x: station.x, z: station.z });
+  LAGOON.x = wrap(e.x + 500);
+  LAGOON.z = wrap(e.z + 2300); // beside the stone: its roots hang low
   return a;
 }

@@ -40,12 +40,13 @@ import {
   wrap,
 } from '../world/terrain.js';
 import { U } from '../core/renderer.js';
-import { BIG, bigA, bigH, bigU } from '../world/waves.js';
+import { BIG, bigA, bigH, bigU, calmAt, rollH } from '../world/waves.js';
 import { onStrip, strip } from '../world/runway.js';
 import { dredges } from '../world/dredge.js';
 import { cityHit } from '../world/city.js';
+import { DY, RIG, START, hitRig } from '../world/rig/plan.js';
 import { hitCarrier } from '../world/carrier.js';
-import { onPad, pad, stormEdge } from '../world/landing.js';
+import { onDeck, onPad, pad, stormEdge } from '../world/landing.js';
 import { Q } from '../aircraft/data.js';
 import { DN, dP, puff } from '../effects/dust.js';
 import { FN, fP } from '../effects/flares.js';
@@ -58,6 +59,9 @@ import { topAt, wayOut } from './avoid.js';
 import { landHeli, resetOrni, stepOrni } from './ornithopter.js';
 
 /* Dry ground, brine, or Orrin's shallow sea, which is deep only under the great wave */
+/* what the water did */
+const tookBy = () =>
+  bigH(S.p.x, S.p.z) - rollH(S.p.x, S.p.z) > 40 ? 'The great wave took you' : 'A wave took you';
 const isWet = (x, z) => (state.sea ? bigH(x, z) > 3 : brine(x, z));
 export const G = 9.81,
   VREF = 74; // approach speed of a runway aircraft, m/s
@@ -66,13 +70,12 @@ export function spawn() {
   const d = V3(wrap(city.x - station.x), 0, wrap(city.z - station.z)).normalize();
   S.p.set(station.x - d.x * 1500, 0, station.z - d.z * 1500);
   if (state.sea) {
-    // west of Vael, with the great wave behind
-    const e = strip();
-    S.p.set(e.x - 3600, 0, e.z + 1500);
+    // west of the rig, with the great wave behind
+    S.p.set(RIG.x - 3400, 0, RIG.z + 900);
     d.set(1, 0, 0);
     BIG.x0 = S.p.x - 5200 - BIG.v * U.uTime.value;
   }
-  S.p.y = state.sea ? 840 : gAt(S.p.x, S.p.z) + (Q.jet ? 260 : 130);
+  S.p.y = state.sea ? 800 : gAt(S.p.x, S.p.z) + (Q.jet ? 260 : 130);
   S.v.copy(d).multiplyScalar(Q.v0);
   S.q.setFromEuler(eul.set(0.03, Math.atan2(-d.x, -d.z), 0));
   S.w.set(0, 0, 0);
@@ -101,10 +104,10 @@ export function nearDredge() {
 }
 /* The Sirocco on the ground, with its systems off */
 export function parkCold() {
-  const e = state.sea ? strip() : station;
+  const e = state.sea ? { x: RIG.x + START.x, z: RIG.z + START.z } : station;
+  if (state.sea) S.p.y = DY + 5;
   S.p.set(e.x, pad(e.x, e.z) + Q.foot, e.z);
-  if (state.sea) S.p.y = e.y + Q.foot;
-  S.q.setFromEuler(eul.set(0, state.sea ? Math.atan2(-e.dx, -e.dz) : 2.2, 0));
+  S.q.setFromEuler(eul.set(0, state.sea ? -PI / 2 : 2.2, 0));
   S.v.set(0, 0, 0);
   S.w.set(0, 0, 0);
   resetOrni(true);
@@ -123,7 +126,7 @@ export const landMode = () => {
     else S.pow = Q.cr + 0.2;
     if (S.wl) {
       S.hold = -clamp((S.p.y - 40) / 5000, 0.03, 0.1);
-      return say('Water landing: it descends by itself. Keep the wings level');
+      return say('Water landing: it descends by itself. Fly to the calm water beside Vael');
     }
     return say(S.mode ? 'Approach mode: follow the squares to the runway' : 'Approach mode off');
   }
@@ -272,6 +275,17 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
         S.pow = max(S.pow, 1);
         S.hold = null;
         say('Rising ground ahead: approach stopped');
+      }
+    }
+    // a water landing works only where no rollers run
+    if (Q.ctol && A && S.wl && !S.landed && S.p.y < 170) {
+      const m = S.p.y * 13, // metres to the place where the wheels touch, and then the run
+        k = 1 / max(vh, 1);
+      if ([m, m + 300].some((d) => calmAt(S.p.x + S.v.x * k * d, S.p.z + S.v.z * k * d) > 0.12)) {
+        S.mode = S.wl = 0;
+        S.pow = max(S.pow, 1);
+        S.hold = 0.12;
+        say('High waves ahead: landing stopped. The calm water is beside Vael');
       }
     }
     S.gc = hit ? 0.5 : max(0, (S.gc || 0) - dt);
@@ -582,8 +596,8 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
   S.agl = S.p.y - foot - gy;
   // jet wash on the ground or the water in very low, fast flight
   if (Q.jet && S.agl > 0 && S.agl < 16 && V > 110 && rnd() < dt * 50) kick(2);
-  if (state.sea && S.landed && !onStrip(S.p.x, S.p.z)) {
-    if (bigH(S.p.x, S.p.z) > 3) return crash('The great wave took you');
+  if (state.sea && S.landed && !onDeck()) {
+    if (bigH(S.p.x, S.p.z) > 3) return crash(tookBy());
     const h = hypot(S.v.x, S.v.z),
       f = max(0, h - 2.5 * dt) / max(h, 0.01); // drag of the water on the wheels
     S.v.x *= f;
@@ -591,7 +605,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
     if (h > 4 && rnd() < dt * h * 2.2) kick(0.8 + h / 45);
   }
   if (S.agl <= 0) {
-    const wet = isWet(S.p.x, S.p.z) && !onStrip(S.p.x, S.p.z),
+    const wet = isWet(S.p.x, S.p.z) && !onDeck(),
       sl = hypot(...slope(S.p.x, S.p.z)),
       h = hypot(S.v.x, S.v.z),
       sink = -(S.v.y - (S.v.x * sx + S.v.z * sz) * 0.0);
@@ -602,9 +616,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
         wet
           ? !state.sea
             ? 'You ditched in the brine'
-            : bigH(S.p.x, S.p.z) > 40
-              ? 'The great wave took you'
-              : 'The water is too deep here'
+            : tookBy()
           : sink > 6
             ? 'You hit the ground too hard'
             : h > Q.run
@@ -618,11 +630,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       thump(sink);
       if (!S.mode || Q.ctol) S.pow = S.effC = S.mode = 0;
       say(
-        (state.sea && !onStrip(S.p.x, S.p.z)
-          ? 'On the water, '
-          : sink < 1.5
-            ? 'Soft landing, '
-            : 'Landed, ') +
+        (state.sea && !onDeck() ? 'On the water, ' : sink < 1.5 ? 'Soft landing, ' : 'Landed, ') +
           sink.toFixed(1) +
           ' m/s. Hold ↑ to lift off',
       );
@@ -635,7 +643,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       fr = Q.ctol
         ? S.mode == 2
           ? 1
-          : max(0, h0 - (state.sea && !onStrip(S.p.x, S.p.z) ? 11 : 8) * dt) / max(h0, 0.01)
+          : max(0, h0 - (state.sea && !onDeck() ? 11 : 8) * dt) / max(h0, 0.01)
         : exp(-dt * (Q.jet && !S.mode ? 0.45 : 1.6));
     S.v.x *= fr;
     S.v.z *= fr;
@@ -657,7 +665,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
 /* Buildings, rocks and masts, for every aircraft */
 function obstacles() {
   if (state.sea && !S.landed) {
-    const hit = hitCarrier(S.p.x, S.p.y, S.p.z);
+    const hit = hitCarrier(S.p.x, S.p.y, S.p.z) || hitRig(S.p.x, S.p.y, S.p.z, Q.jet ? 3.5 : 5);
     if (hit) return crash(hit);
   }
   for (const a of state.sea ? [] : arches) {

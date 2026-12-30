@@ -46,6 +46,7 @@ import { $, PI, clamp, max, min } from './core/util.js';
 import { I, K, S, ST, look, state } from './core/state.js';
 import { say } from './core/messages.js';
 import {
+  wrap,
   H,
   ROCK,
   oreAt,
@@ -63,8 +64,10 @@ import {
 import { R, U, cam, scene } from './core/renderer.js';
 import { buildWorld } from './world/build.js';
 import { stormEdge } from './world/landing.js';
-import { BIG, bigA, bigU, seaAt, seaPhase } from './world/waves.js';
-import { buildRunways, findRunway, strip } from './world/runway.js';
+import { BIG, bigA, bigU, nextRoller, rollH, seaAt, seaPhase } from './world/waves.js';
+import { STRIP, buildRunways, findRunway, strip } from './world/runway.js';
+import { buildRig, flameAt, rigSize, rigTick } from './world/rig/rig.js';
+import { RIG, hitRig, rigDeck } from './world/rig/plan.js';
 import { buildSea, sprayTick } from './world/sea.js';
 import { inStone, buildCarrier, carrierTick, hitCarrier } from './world/carrier.js';
 import { vortexTick } from './effects/vortex.js';
@@ -205,6 +208,7 @@ function advance(dt) {
   if (state.sea) {
     sprayTick(dt);
     carrierTick();
+    rigTick();
   } else {
     if (state.playing && dt) {
       manage(dt);
@@ -280,7 +284,12 @@ async function boot(d) {
   buildLift();
   buildPatrol();
   worlds.desert = scene.children.slice(had);
-  worlds.sea = [...buildCarrier(), ...buildSea()];
+  const vael = STRIP.sea;
+  worlds.sea = [
+    ...buildCarrier(),
+    ...buildRig({ x: wrap(vael.x - 6800), z: wrap(vael.z + 900) }),
+    ...buildSea(),
+  ];
   worlds.sea.forEach((o) => (o.visible = false));
   spawn();
   const s = d?.s;
@@ -409,6 +418,13 @@ async function boot(d) {
     bigA,
     seaAt,
     hitCarrier,
+    hitRig,
+    flame: flameAt,
+    rigSize,
+    rigDeck,
+    RIG,
+    rollH,
+    nextRoller,
     inStone,
     craft,
     blades,

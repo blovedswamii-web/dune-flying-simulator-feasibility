@@ -18,6 +18,8 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 |---|---|
 | ![A harrow breaks out and the ground opens under a dredge](docs/harrow.jpg) | ![A moving ridge of sand at sunrise, seen from 500 m](docs/wake.jpg) |
 
+![The Morrow rig above the waves of Orrin](docs/rig.jpg)
+
 | Vael, the floating stone of Orrin | The F-22A with its afterburner |
 |---|---|
 | ![Vael above the sea](docs/vael.jpg) | ![The F-22A with its afterburner lit](docs/f22.jpg) |
@@ -62,7 +64,8 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 - **Day and night:** the sun moves all the time. One day takes 48 minutes; you can change this in the menu.
 - **Desert:** crescent, long, cross and star dunes, gravel plains, dry channels, mesas, arches and basalt.
 - **Weather:** moving sandstorms with lightning, dust devils and wind-blown sand.
-- **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 3.6 minutes. Between waves you can land on the water. Vael is high enough to be safe from it.
+- **Orrin:** one shallow, clear sea over sand banks, with a huge close moon, and Vael: a natural stone almost 2 km long that floats 1,000 m above the sea, with small stones around it and a runway in the valley across its top. Lines of steep waves, usually 15 to 60 m high and sometimes more than 90 m, cross the sea all the time. The great wave is more than 400 m high in most places. It moves at 75 m/s and passes each point about every 7 minutes. Banks beside Vael break the smaller waves, so that water is calm. Vael is high enough to be safe from it.
+- **The Morrow rig:** an oil rig 6.8 km west of Vael. Its deck is 620 m long and 420 m wide, 722 m above the sea bed, so that the great wave passes below it. The drill tower ends at more than 1,060 m. You can land the ornithopters and the F-35B anywhere on the main deck that is clear, or on the helicopter deck above the living quarters, and fly between the legs. The cranes turn, the flare burns, and the windows light up at night.
 - **Aircraft:** the Sirocco, a heavy assault ornithopter with a hornet-like armoured body, six independent beating wings and four jointed legs; the Khamsin, a much heavier ornithopter with a cabin for 12 passengers; an F-35B with a lift fan and a turning nozzle; and an F-22A with flat vectoring nozzles, which needs a runway or open water.
 - **Weapons:** a cannon and guided missiles, with practice targets.
 - **Goal:** find eight weather masts, or fly freely.
@@ -113,7 +116,7 @@ A gamepad or a joystick also works in principle, but neither is tested.
 
 **To land the F-22A:** it cannot hover. Fly toward the end of the runway, push G, and follow the squares. The throttle and the final flare are automatic. Hold ↑ for a take-off run.
 
-**To land on water (Orrin):** fly below Vael and push G. The F-22A descends and flares by itself. The other three aircraft hover first and then descend. Leave before the great wave arrives.
+**To land on water (Orrin):** fly below the runway of Vael and push G. A square shows the calm water beside the stone. The F-22A descends and flares by itself. The other three aircraft hover first and then descend. In other places, a wave comes at least every minute or so: the display counts the seconds. Leave before the great wave arrives.
 
 **How the Sirocco flies:** a rigid body with mass and inertia, moved only by forces and torques. Six wings carry it. To roll, one side beats harder. To turn, the stroke tilts forward on one side. To pitch, the front and rear wings share the load differently. The animation reads the same six commands. The wing forces are averages over a beat. It leans to move, so it needs time and room to stop: about 13 s from 250 km/h.
 
@@ -214,6 +217,7 @@ The settings are in `src/world/lift/config.js`.
 | `src/main.js` | Start-up and main loop |
 | `src/core/` | Shared state, renderer, final image, sound |
 | `src/world/` | Terrain, sky, Meridane, dredges, storms, runways, the sea and its waves |
+| `src/world/rig/` | The Morrow rig: plan and collisions, shapes, steel material, cranes and flare |
 | `src/world/city/` | Meridane: street plan, architecture, stone material |
 | `src/world/dredge/` | The dredge: shapes, behaviour, marks on the ground |
 | `src/world/lift/` | The Drovers: shapes, flight, clamps, hanging load, decisions; larks, crews, sleds, and the patrol |

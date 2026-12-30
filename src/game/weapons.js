@@ -6,6 +6,7 @@ import { say } from '../core/messages.js';
 import { CELL, ROCK, at, city, gAt, hAt, slope, station, wrap } from '../world/terrain.js';
 import { cam, scene } from '../core/renderer.js';
 import { onPad } from '../world/landing.js';
+import { hitRig } from '../world/rig/plan.js';
 import { add, canv, mDark, mat, noMask, plate } from '../aircraft/parts.js';
 import { mGun } from '../aircraft/sirocco.js';
 import { ARMS, Q, kind } from '../aircraft/data.js';
@@ -562,6 +563,10 @@ export function weaponTick(dt) {
         break;
       }
     }
+    if (b.t > 0 && state.sea && hitRig(b.p.x, b.p.y, b.p.z, 0)) {
+      b.t = 0;
+      puff(b.o.x, b.o.y, b.o.z, 0, 3, 0, 0.9, 2.2);
+    }
     if (b.t > 0 && b.p.y < gAt(b.p.x, b.p.z)) {
       let lo = b.o.clone(),
         hi = b.p.clone();
@@ -651,7 +656,10 @@ export function weaponTick(dt) {
           0.5,
         );
       }
-    if (m.on && (m.p.y < gAt(m.p.x, m.p.z) || m.t > 16)) {
+    if (
+      m.on &&
+      (m.p.y < gAt(m.p.x, m.p.z) || m.t > 16 || (state.sea && m.t > 0.3 && hitRig(m.p.x, m.p.y, m.p.z, 0)))
+    ) {
       m.on = 0;
       if (m.t <= 16) {
         m.p.y += 1;

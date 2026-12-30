@@ -7,7 +7,8 @@ import { city, fields, hAt, oreAt, solids, windAt, wrap } from './terrain.js';
 import { COMMON, R, U, cam } from '../core/renderer.js';
 import { CN, cP, cV } from '../effects/sand.js';
 import { Q } from '../aircraft/data.js';
-import { BIG, bigA, bigU } from './waves.js';
+import { BIG, LAGOON, bigA, bigU } from './waves.js';
+import { RIG } from './rig/plan.js';
 import { strip } from './runway.js';
 import { COL, many, yard } from './dredge/kit.js';
 import * as G from './dredge/model.js';
@@ -459,6 +460,8 @@ export function placesHud(g, w, h, pr) {
     L = [];
   if (Q.ctol || state.sea) L.push({ x: D0.x, y: D0.y + 30, z: D0.z, n: D0.n, m: 900 });
   if (state.sea) {
+    L.push({ x: RIG.x, y: 960, z: RIG.z, n: RIG.n, m: 1100 });
+    if (S.wl) L.push({ x: LAGOON.x, y: 20, z: LAGOON.z, n: 'Calm water', m: 1500 });
     const u = bigU(S.p.x, S.p.z);
     if (u > 0 && u < 9000)
       L.push({
@@ -481,6 +484,7 @@ export function placesHud(g, w, h, pr) {
   }
   if (b && !state.sea) L.push({ x: b.x, y: b.y + b.air + 75, z: b.z, n: 'Dredge', m: 500 });
   L.push(...extra.flatMap((f) => f()));
+  let side = 0;
   for (const p of L) {
     const x = S.p.x + wrap(p.x - S.p.x),
       z = S.p.z + wrap(p.z - S.p.z),
@@ -492,7 +496,8 @@ export function placesHud(g, w, h, pr) {
       off = !q.f || X < e || X > w - e;
     if (!q.f) X = X < w / 2 ? e : w - e;
     X = clamp(X, e, w - e);
-    const y = clamp(q.f ? q.y : h * 0.52, 100, h - 150);
+    let y = clamp(q.f ? q.y : h * 0.52, 100, h - 150);
+    if (off) y = clamp(h * 0.4 + 46 * side++, 100, h - 150); // one below the other, so that each can be read
     g.fillStyle = g.strokeStyle = p.w ? '#ff9b7a' : '#ffcf8f';
     g.beginPath();
     g.rect(X - 5, y - 5, 10, 10);
