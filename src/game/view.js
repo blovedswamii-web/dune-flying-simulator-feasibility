@@ -41,10 +41,13 @@ import { setBoost as boost5 } from '../aircraft/khamsin/hull.js';
 import * as C5 from '../aircraft/khamsin/cabin.js';
 import { drawPanel as panel5 } from '../aircraft/khamsin/panel.js';
 import { drawPanel } from './instruments.js';
+import { drawGlass } from '../aircraft/heli/panel.js';
+import { poseHeli } from '../aircraft/heli/pose.js';
 import { tuningTick } from './tuning-panel.js';
 import { fan, fanB, fanDoor, flame, hotM, jet, noz } from '../aircraft/f35.js';
 import { jet4 } from '../aircraft/f22.js';
-import { Q, cock, dashT, dg } from '../aircraft/data.js';
+import { poseB2 } from '../aircraft/b2.js';
+import { Q, cock, dashT, dg, kind } from '../aircraft/data.js';
 import { DN, SN, dA, dGeo, dMat, dP, dV, puff, sGeo, sMat, sO, sP } from '../effects/dust.js';
 import { WP, armsHud } from './weapons.js';
 import { rumble } from '../core/sound-dredge.js';
@@ -58,6 +61,7 @@ import { harrowShake } from '../world/harrow/manager.js';
 import { thick } from '../effects/harrow-sand.js';
 import { studyHud, studyTick, watch, watchCam } from './harrow-study.js';
 import { zoom } from './input.js';
+import { cabin as cabin6 } from '../world/lift/crew.js';
 
 export function pose(dt) {
   craft.position.copy(S.p);
@@ -80,7 +84,17 @@ export function pose(dt) {
       l.position.y = -0.45 - S.cy;
     });
   }
-  Q.ctol ? poseF22(dt) : Q.jet ? poseJet(dt) : Q.heavy ? poseKhamsin(dt) : poseSirocco(dt);
+  Q.own
+    ? poseB2(dt, S, I)
+    : Q.ctol
+      ? poseF22(dt)
+      : Q.jet
+        ? poseJet(dt)
+        : Q.rotor
+          ? poseHeli(dt, kind, WP.mis)
+          : Q.heavy
+            ? poseKhamsin(dt)
+            : poseSirocco(dt);
   if (Q.jet) Q.body.position.y += S.cy;
   for (const n of NAV) {
     const t = U.uTime.value % 1.4,
@@ -372,12 +386,13 @@ export function camera(dt) {
   let fov = 62,
     near = 0.8;
   Q.glass.visible = state.view != 1 || !state.playing;
-  cock.visible = Q.jet && !Q.glass.visible;
+  cock.visible = Q.jet && !Q.own && !Q.glass.visible;
+  const far = zoom * (Q.size || 1); // large aircraft need more distance
   pilots.forEach((p) => (p.visible = Q.glass.visible));
   if (!state.playing) {
     menuA += dt * (calm ? 0.02 : 0.07);
     const a = menuA + 0.9,
-      r = Q.heli ? 25 * Q.size : 21;
+      r = Q.heli ? 25 * Q.size : 21 * (Q.size || 1);
     cam.position
       .set(sin(a) * r, 2.6 + 2 * sin(a * 0.7), cos(a) * r)
       .applyAxisAngle(V3(0, 1, 0), eul.setFromQuaternion(S.q).y)
@@ -445,7 +460,7 @@ export function camera(dt) {
     fov = lerp(57, 76, ss(15, 115, V));
   } else if (state.view == 2) {
     cam.position
-      .set(-9.5 * zoom, 2.6 * zoom, 9 * zoom)
+      .set(-9.5 * far, 2.6 * far, 9 * far)
       .applyAxisAngle(V3(0, 1, 0), look.x)
       .applyQuaternion(S.q)
       .add(S.p);
@@ -455,10 +470,11 @@ export function camera(dt) {
     cq.copy(S.q);
   } else {
     cq.slerp(S.q, 1 - exp(-dt * 4.2));
-    const b = V3(0, 3.7 + look.y * 7, (20 + ss(20, 120, V / Q.vs) * 5 + S.hm * 2) * zoom).applyAxisAngle(
-      V3(0, 1, 0),
-      look.x,
-    );
+    const b = V3(
+      0,
+      (3.7 + look.y * 7) * (Q.size || 1),
+      (20 + ss(20, 120, V / Q.vs) * 5 + S.hm * 2) * far,
+    ).applyAxisAngle(V3(0, 1, 0), look.x);
     b.applyQuaternion(cq);
     cam.position.copy(S.p).add(b);
     cam.up.set(0, 1, 0).applyQuaternion(cq);
@@ -550,6 +566,30 @@ function chase(dt) {
 }
 const wrapA = (a) => a - 2 * PI * Math.round(a / (2 * PI));
 let hudT = 0;
+/* Systems page of the helicopters */
+const rotorRows = () => ({
+  name: Q.name,
+  rows: [
+    ['Engines', S.glide ? 'Idle' : O.sys == 2 ? 'Flight' : O.sys == 0 ? 'Off' : 'Start', S.glide],
+    ['Hover hold', O.hover ? 'On' : 'Off'],
+    ['Lift', O.n.toFixed(2)],
+    ['Condition', Math.round(O.cond * 100) + ' %', O.cond < 0.6],
+    ['Gun', WP.gun],
+    ['Missiles', WP.mis],
+    ['Crew aboard', cabin6.aboard],
+  ],
+});
+const wingRows = () => ({
+  name: 'FLIGHT SYSTEMS',
+  rows: [
+    ['Bombs', WP.mis],
+    ['Bay doors', WP.door > 0.1 ? 'Open' : 'Closed', WP.door > 0.1],
+    ['Gear', S.gear > 0.9 ? 'Down' : S.gear < 0.1 ? 'Up' : 'Moving'],
+    ['Drag rudders', S.brake > 0.3 ? 'Open' : 'Closed'],
+    ['Mode', S.landed ? 'Ground' : S.mode == 1 ? 'Approach' : 'Cruise'],
+    ['Height', Math.round(S.p.y) + ' m'],
+  ],
+});
 export function drawHud(dt) {
   const w = innerWidth,
     h = innerHeight,
@@ -693,7 +733,16 @@ export function drawHud(dt) {
     const v = S.v.y;
     $('vs').textContent = (v > 0.05 ? '+' : '') + v.toFixed(1).replace('-0.0', '0.0').replace('-', '−');
     $('agl').textContent = Math.round(max(S.agl, 0));
-    if (state.view == 1) Q.heavy ? panel5(hd) : Q.heli ? drawPanel(hd) : panorama(hd);
+    if (state.view == 1)
+      Q.rotor
+        ? drawGlass(hd, true, rotorRows())
+        : Q.heavy
+          ? panel5(hd)
+          : Q.heli
+            ? drawPanel(hd)
+            : Q.own
+              ? drawGlass(hd, false, wingRows())
+              : panorama(hd);
     tuningTick();
     studyTick(0.1);
     opsTick();

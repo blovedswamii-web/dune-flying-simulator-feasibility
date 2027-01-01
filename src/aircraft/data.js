@@ -3,13 +3,17 @@ import * as THREE from 'three';
 import { $, V3 } from '../core/util.js';
 import { S } from '../core/state.js';
 import { cam } from '../core/renderer.js';
-import { add, body3, loft, mDark, mSteel, mat, tube } from './parts.js';
+import { add, body3, loft, sunL, mDark, mSteel, mat, tube } from './parts.js';
 import { body2, glass2 } from './sirocco.js';
 import { SIROCCO, TU } from './sirocco/tuning.js';
 import { body5, glass5 } from './khamsin.js';
 import { EYE, FOOT, KHAMSIN } from './khamsin/config.js';
 import { glass3, legs3 } from './f35.js';
 import { body4, glass4, legs4 } from './f22.js';
+import { EYE6, FOOT6, body6, glass6 } from './blackhawk.js';
+import { EYE7, FOOT7, body7, glass7 } from './apache.js';
+import { AH64, UH60 } from './heli/config.js';
+import { EYE8, FOOT8, body8, glass8, legs8 } from './b2.js';
 
 export const KIND = {
   sirocco: {
@@ -147,6 +151,80 @@ export const KIND = {
     cam: [0, 1.28, -4.95],
   },
 };
+/* Helicopters. rotor: the flight physics in game/helicopter.js */
+KIND.blackhawk = {
+  name: 'UH-60M Black Hawk',
+  mass: UH60.mass,
+  tune: UH60,
+  size: 1.12,
+  step: [-1.25, 0.2],
+  body: body6,
+  glass: glass6,
+  heli: true,
+  rotor: true,
+  foot: FOOT6,
+  v0: 55,
+  vs: 1,
+  cam: EYE6,
+};
+KIND.apache = {
+  name: 'AH-64E Apache',
+  mass: AH64.mass,
+  tune: AH64,
+  size: 1,
+  step: [-1.1, 0.2],
+  body: body7,
+  glass: glass7,
+  heli: true,
+  rotor: true,
+  foot: FOOT7,
+  v0: 55,
+  vs: 1,
+  cam: EYE7,
+};
+/* A flying wing: heavy, slow to answer, and with little drag. It has no afterburner, no gun and no post-stall flight */
+KIND.b2 = {
+  ...KIND.f22,
+  name: 'B-2A Spirit',
+  mass: 105000,
+  area: 478,
+  low: 308000,
+  fast: 308000,
+  body: body8,
+  glass: glass8,
+  legs: legs8,
+  own: true, // its own cockpit
+  noPs: true,
+  dry: true,
+  size: 2.35,
+  foot: FOOT8,
+  belly: 1.3,
+  spool: 0.5,
+  c0: 0.1,
+  ca: 3.9,
+  st: 0.34,
+  alim: 0.25,
+  cd0: 0.0085,
+  k: 0.055,
+  wd: 0.16,
+  mdd: 0.04, // the wave drag starts earlier, by this much of Mach 1
+  gmax: 2,
+  gp: 1.1, // hardest automatic pull, g
+  clim: 0.17,
+  bmax: 1.05,
+  ps: 0,
+  resp: 1.5,
+  rollT: 0.9,
+  rr: 0.45,
+  hg: 0.35, // gentle height hold
+  lev: 0.4,
+  v0: 190,
+  tips: [
+    [26, 0.1, 6.6],
+    [8.4, 0.2, 9.2],
+  ],
+  cam: EYE8,
+};
 export let kind = 'sirocco',
   Q = KIND.sirocco;
 export function setKind(k) {
@@ -155,7 +233,14 @@ export function setKind(k) {
   kind = k;
   Q = KIND[k];
   for (const q of Object.values(KIND)) q.body.visible = q === Q;
-  if (Q.jet) Q.body.add(cock);
+  if (Q.jet && !Q.own) Q.body.add(cock);
+  // the shadow pictures must hold the whole aircraft
+  const e = Q.own ? 34 : 20,
+    f = Q.own ? 29 : 15;
+  Object.assign(maskCam, { left: -e, right: e, top: e, bottom: -e });
+  Object.assign(sunL.shadow.camera, { left: -f, right: f, top: f, bottom: -f });
+  maskCam.updateProjectionMatrix();
+  sunL.shadow.camera.updateProjectionMatrix();
   cock.position.set(Q.cam[0], Q.cam[1] - 1.36, Q.cam[2] + 2.55);
   $('air').value = k;
   if (Q.ctol && !S.landed) S.mode = S.hm = S.th = 0;
@@ -201,6 +286,43 @@ cam.layers.enable(1);
 export const maskCam = new THREE.OrthographicCamera(-20, 20, 20, -20, 1, 200),
   maskMat = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.DoubleSide });
 export const ARMS = {
+  b2: {
+    gun: 0,
+    mis: 16,
+    bomb: true, // guided glide bombs: no motor
+    rps: 0,
+    mv: 200,
+    kick: 0,
+    muz: [[0, 0, 0]],
+    bay: [
+      [-1.2, -1.6, 0.6],
+      [1.2, -1.6, 0.6],
+    ],
+  },
+  blackhawk: {
+    gun: 6000,
+    mis: 0,
+    rps: 100, // two guns of 3,000 rounds a minute
+    mv: 853,
+    kick: 0.2,
+    sides: 1.5, // one gunner on each side
+    turret: [0, -0.42, -1.95, 1.0],
+    muz: [[-1.5, -0.4, -2.95]],
+    bay: [],
+  },
+  apache: {
+    gun: 1200,
+    mis: 16,
+    rps: 10.4, // 625 rounds a minute
+    mv: 805,
+    kick: 0.4,
+    turret: [0, -1.34, -3.0, 1.48], // the gun follows the target; the last number is the length of the barrel
+    muz: [[0, -1.34, -4.48]],
+    bay: [
+      [-2.0, -0.7, -0.8],
+      [2.0, -0.7, -0.8],
+    ],
+  },
   f22: {
     gun: 480,
     mis: 6,

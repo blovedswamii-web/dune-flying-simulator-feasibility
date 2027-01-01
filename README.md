@@ -1,6 +1,6 @@
 # Saltwind
 
-A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-35B or an F-22A over two original planets: Tevaar, a desert, and Orrin, an ocean with one enormous wave.
+A flight simulator that runs in the browser. Fly flapping-wing aircraft, a UH-60M Black Hawk, an AH-64E Apache, an F-35B, an F-22A or a B-2A Spirit over two original planets: Tevaar, a desert, and Orrin, an ocean with one enormous wave.
 
 ![Meridane, the capital of Tevaar](docs/city.jpg)
 
@@ -23,6 +23,12 @@ A flight simulator that runs in the browser. Fly a flapping-wing aircraft, an F-
 | Vael, the floating stone of Orrin | The F-22A with its afterburner |
 |---|---|
 | ![Vael above the sea](docs/vael.jpg) | ![The F-22A with its afterburner lit](docs/f22.jpg) |
+
+| The UH-60M Black Hawk | The AH-64E Apache |
+| --- | --- |
+| ![The UH-60M Black Hawk in the hover](docs/blackhawk.jpg) | ![The AH-64E Apache in the hover](docs/apache.jpg) |
+
+![The B-2A Spirit over the desert](docs/b2.jpg)
 
 | The F-22A on the shallow sea of Orrin | A hard turn over the dunes |
 |---|---|
@@ -85,6 +91,26 @@ If the game is slow, set **Quality** to **Balanced** in the menu. The game also 
 | F | Glide with locked wings |
 | G | Landing gear |
 | U | Tuning panel: settings and live forces |
+
+**UH-60M Black Hawk and AH-64E Apache**
+
+They use the same keys as the ornithopters: W and S for speed, A and D to turn, Q and E for the pedals, Space and Ctrl for height, H for hover hold. Three things are different:
+
+- **F puts the engines to idle.** The air now turns the rotor while you sink (autorotation). Keep about 110 km/h. The flare near the ground is automatic with flight assist.
+- **The gun follows the target.** The Apache has 1,200 rounds and 16 guided missiles. The Black Hawk has one gun on each side and no missiles; the gunner on the side of the target fires. It has 11 seats for a crew rescue.
+- **The wheels do not retract.**
+
+The model has blades with weight and lag, air that flows down through the disc, blade stall, ground effect, two engines with a power limit, a tail rotor and a moving tailplane.
+
+| Measured | Black Hawk | Apache |
+| --- | --- | --- |
+| Level speed after the speed test | 298 km/h | 303 km/h |
+| Time to 200 km/h | 18 s | 19 s |
+| Power in the hover | about 1,500 kW | about 1,600 kW |
+
+**B-2A Spirit**
+
+It needs the runway, like the F-22A, and it has the same keys. It is heavy and pulls 2 g at most. It has no afterburner and no gun. It carries 16 guided glide bombs: a circle shows where the next bomb falls, and the circle turns orange when the bomb can reach a target. Push the missile key to release one. F opens the air brakes. Take-off needs about 1,100 m and 255 km/h.
 
 **F-35B and F-22A**
 
@@ -225,7 +251,9 @@ The settings are in `src/world/lift/config.js`.
 | `src/aircraft/` | The F-35B, the F-22A and the flight data |
 | `src/aircraft/sirocco/` | The Sirocco: hull, cabin, wings with their drive, landing gear, tuning values |
 | `src/aircraft/khamsin/` | The Khamsin: all sizes and settings (`config.js`), hull, visor, cockpit, instruments, wings, landing gear |
-| `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco and the Khamsin), weapons, input, cameras and instruments |
+| `src/aircraft/blackhawk.js`, `apache.js`, `b2.js` | The two helicopters and the B-2A. `skin.js` makes smooth hulls and paints them from drawings in metres |
+| `src/aircraft/heli/` | Helicopter settings (`config.js`), rotors, cockpit screens, movement |
+| `src/game/` | Flight models (`flight.js` for the jets, `ornithopter.js` for the Sirocco and the Khamsin, `helicopter.js` for the helicopters), weapons, input, cameras and instruments |
 | `src/effects/` | Dust, sand and flares |
 | `tests/` | Automatic flight checks and pictures |
 | `archive/` | Earlier single-file versions and the scripts that made them |
@@ -257,4 +285,4 @@ Flight, landing, storm, weapon, harrow and lift checks pass in a simulated brows
 
 ## Credits
 
-Saltwind is an independent project. Its worlds, city, machines, the Drovers, the harrows, the floating stone Vael, the Sirocco and the Khamsin are original designs. The F-35B and F-22A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).
+Saltwind is an independent project. Its worlds, city, machines, the Drovers, the harrows, the floating stone Vael, the Sirocco and the Khamsin are original designs. The F-35B, F-22A, UH-60M, AH-64E and B-2A are approximate likenesses, with no link to their manufacturers. Built with [three.js](https://threejs.org).

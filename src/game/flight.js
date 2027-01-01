@@ -203,7 +203,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
   }
   if (S.landed && S.mode == 0 && S.vc > 0) S.mode = 1;
   // post-stall flight: the jets keep turning when the wings have no more lift
-  const psOn = Q.jet && I.fold && !S.mode && !S.landed;
+  const psOn = Q.jet && !Q.noPs && I.fold && !S.mode && !S.landed;
   if (psOn && !S.psK && V > 235) say('Too fast. Slow below 800 km/h for post-stall flight');
   S.psK = psOn;
   S.ps = lerp(S.ps || 0, psOn ? ss(245, 205, V) : 0, 1 - exp(-dt * (psOn ? 9 : 3)));
@@ -228,7 +228,12 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
     flap = Q.ctol ? S.gear * ss(135, 95, V) : 0;
   S.brake = lerp(
     S.brake,
-    slow || (Q.ctol && S.mode == 1 && V > VREF + 9) || (!Q.ctol && S.mode == 1 && V > Q.vout) ? 1 : 0,
+    slow ||
+      (Q.noPs && I.fold) ||
+      (Q.ctol && S.mode == 1 && V > VREF + 9) ||
+      (!Q.ctol && S.mode == 1 && V > Q.vout)
+      ? 1
+      : 0,
     1 - exp(-dt * 2),
   );
   // the dive ends by itself while there is still height to pull out
@@ -251,7 +256,9 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       dz = vh > 12 ? S.v.z / vh : e.z / l,
       cl = S.mode ? 20 : Q.jet ? 40 : 36;
     if (A && !S.landed)
-      for (const t of [1, 2, 3.5, 5.5, 8, 10, 12, 15, 18]) {
+      for (const t of Q.clim
+        ? [1, 2, 3.5, 5.5, 8, 11, 15, 20, 26, 33, 40]
+        : [1, 2, 3.5, 5.5, 8, 10, 12, 15, 18]) {
         const d = sp * t,
           g = (t > 6 || S.mode ? gAt : topAt)(S.p.x + dx * d, S.p.z + dz * d, t) + min(cl, cl * t * 0.4);
         n = max(n, (g - S.p.y) / d);
@@ -260,9 +267,9 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
     // automatic pull-up: would the hardest pull that the wings can give still touch the ground?
     let hit = false;
     if (Q.jet && A && !S.landed && !S.mode && !(S.hm > 0) && V > 60) {
-      const can = clamp((0.5 * 1.1 * V * V * Q.area * 1.1) / MASS - G, 1, 24),
-        roll = 0.55 + 0.5 * abs(S.bankC || 0); // time to level the wings first
-      for (const t of [0.6, 1.2, 2, 3, 4.2, 5.5]) {
+      const can = clamp((0.5 * 1.1 * V * V * Q.area * 1.1) / MASS - G, 1, Q.gp ? Q.gp * 7 : 24),
+        roll = Q.gp ? 1.1 + 1.6 * abs(S.bankC || 0) : 0.55 + 0.5 * abs(S.bankC || 0); // time to level the wings first
+      for (const t of Q.gp ? [0.6, 1.2, 2, 3, 4.2, 5.5, 7, 9] : [0.6, 1.2, 2, 3, 4.2, 5.5]) {
         const y = S.p.y + S.v.y * t + 0.5 * can * max(0, t - roll) ** 2;
         if (y < topAt(S.p.x + S.v.x * t, S.p.z + S.v.z * t, t) + 7) hit = true;
       }
@@ -294,7 +301,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
     S.av =
       A && !S.landed && !S.mode && !S.psT && abs(I.roll) < 0.05 && !I.fold ? wayOut(dt, dx, dz, sp, 0.24) : 0;
   }
-  const climb = A && !S.mode && abs(I.pitch) < 0.05 ? clamp(S.tfa, 0, 0.42) : 0;
+  const climb = A && !S.mode && abs(I.pitch) < 0.05 ? clamp(S.tfa, 0, Q.clim || 0.42) : 0;
   // runway aircraft: automatic throttle on approach, and a floor under the speed
   let auto = -1;
   if (Q.ctol) {
@@ -317,9 +324,13 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
           ? lerp(clamp(S.pow + climb * 1.5, 0, 1.53), 1.53, I.boost) // boost lights the afterburner from any power
           : clamp(S.pow + climb * 1.5 + I.boost * 0.4, 0, 1.25)) *
     (1 - 0.14 * sn);
-  S.effC = lerp(S.effC, rec && A ? max(pw, 1.53) : pw, 1 - exp(-dt * Q.spool * (Q.jet && I.boost ? 1.8 : 1)));
+  S.effC = lerp(
+    S.effC,
+    Q.dry ? min(pw, 1) : rec && A ? max(pw, 1.53) : pw,
+    1 - exp(-dt * Q.spool * (Q.jet && I.boost ? 1.8 : 1)),
+  );
   S.eff = lerp(S.effC, S.th / Q.low, hm);
-  S.ab = Q.jet ? ss(1.02, 1.45, S.effC) * (1 - hm) : 0;
+  S.ab = Q.jet && !Q.dry ? ss(1.02, 1.45, S.effC) * (1 - hm) : 0;
   // air forces
   const st = Q.st,
     cl =
@@ -353,7 +364,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       0.03 * flap +
       Q.hcd * hm +
       0.09 * S.brake +
-      (Q.jet ? Q.wd * ss(0.88, 1.08, M) * (1 - 0.72 * ss(1.1, 1.8, M)) : 0),
+      (Q.jet ? Q.wd * ss(0.88 - (Q.mdd || 0), 1.08 - (Q.mdd || 0), M) * (1 - 0.72 * ss(1.1, 1.8, M)) : 0),
     drag = q0 * Q.area * (1 - 0.45 * tk) * cd;
   S.mach = M;
   const F = V3(),
@@ -501,7 +512,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       else if (S.hold !== null)
         wp +=
           clamp(
-            (max(S.hold, climb > 0 ? climb + 0.03 : -9) - ga) * (climb > 0 ? 2.6 : 1.5),
+            (max(S.hold, climb > 0 ? climb + 0.03 : -9) - ga) * (climb > 0 ? 2.6 : 1.5) * (Q.hg || 1),
             -0.4,
             climb > 0 ? 0.7 : 0.4,
           ) *
@@ -527,10 +538,14 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       S.mode == 1 &&
       !S.landed &&
       S.hold !== null &&
-      S.agl < (S.wl ? 26 : 15) &&
+      S.agl < (S.wl || Q.own ? 30 : 15) &&
       abs(I.pitch) < 0.05
     )
-      S.hold = lerp(S.hold, max(S.hold, -(1 + S.agl * 0.24) / V), 1 - exp(-dt * 5)); // flare
+      S.hold = lerp(
+        S.hold,
+        max(S.hold, -((Q.own ? 0.7 : 1) + S.agl * (Q.own ? 0.15 : 0.24)) / V),
+        1 - exp(-dt * 5),
+      ); // flare
     {
       // slow and without a pull on the stick: keep the wing where it lifts well. A higher nose only makes drag
       const lim = lerp(
@@ -560,10 +575,11 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
       wr = clamp(-bank * 3.2, -Q.rr, Q.rr);
       wp =
         al < lerp(0.3, Q.st * 1.15, ss(90, 150, V)) && ga < 0.6
-          ? max(wp, cos(bank) * min(0.75, (6 * G) / max(V, 60)))
+          ? max(wp, cos(bank) * min(0.75, ((Q.gp || 6) * G) / max(V, 60)))
           : wp;
     }
   } else wp -= S.stall * 0.6;
+  if (Q.bmax && A && abs(bank) > Q.bmax - 0.08 && wr * bank > 0) wr = (Math.sign(bank) * Q.bmax - bank) * 1.5;
   if (Q.jet) wy -= be * 1.5 * (1 - 0.92 * S.ps) * ss(15, 70, V) * ff;
   wr += S.stall * sin(T * 7) * (Q.jet ? 0.12 : 0.5);
   if (Q.jet && !S.landed && S.ps < 0.5) {
@@ -592,7 +608,7 @@ function stepJet(dt, I, { wind, tb, sn, T, sx, sz }) {
   S.p.addScaledVector(S.v, dt);
   // ground
   const gy = pad(S.p.x, S.p.z),
-    foot = Q.foot * S.gear + 0.9 * (1 - S.gear);
+    foot = Q.foot * S.gear + (Q.belly || 0.9) * (1 - S.gear);
   S.agl = S.p.y - foot - gy;
   // jet wash on the ground or the water in very low, fast flight
   if (Q.jet && S.agl > 0 && S.agl < 16 && V > 110 && rnd() < dt * 50) kick(2);

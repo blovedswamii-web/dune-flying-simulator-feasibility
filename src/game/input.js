@@ -157,7 +157,17 @@ $('tgun').onpointerdown = (e) => {
 $('tgun').onpointerup = $('tgun').onpointercancel = () => (WP.touch = 0);
 $('tmis').onclick = launch;
 const swap = () => {
-  setKind({ sirocco: 'khamsin', khamsin: 'f35', f35: 'f22', f22: 'sirocco' }[kind]);
+  setKind(
+    {
+      sirocco: 'khamsin',
+      khamsin: 'blackhawk',
+      blackhawk: 'apache',
+      apache: 'f35',
+      f35: 'f22',
+      f22: 'b2',
+      b2: 'sirocco',
+    }[kind],
+  );
   say(Q.name);
   if (Q.heli && !S.landed) resetOrni();
 };
@@ -230,7 +240,7 @@ export function input(dt) {
   I.boost = lerp(I.boost, b, k);
   I.mx = lerp(I.mx, clamp(mx, -1, 1), k);
   I.my = lerp(I.my, clamp(my, -1, 1), k);
-  const fl = Q.jet ? 'Post-stall' : 'Glide';
+  const fl = Q.noPs ? 'Air brake' : Q.jet ? 'Post-stall' : Q.rotor ? 'Engine idle' : 'Glide';
   if ($('fold').textContent != fl) $('fold').textContent = fl;
   I.fold = K.KeyF || touchFold || (g && g.buttons[13].pressed) ? 1 : 0;
   if (g) WP.pad = g.buttons[11].pressed;

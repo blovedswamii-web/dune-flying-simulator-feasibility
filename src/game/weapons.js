@@ -10,6 +10,7 @@ import { hitRig } from '../world/rig/plan.js';
 import { add, canv, mDark, mat, noMask, plate } from '../aircraft/parts.js';
 import { mGun } from '../aircraft/sirocco.js';
 import { ARMS, Q, kind } from '../aircraft/data.js';
+import { RO } from '../aircraft/heli/config.js';
 import { dMat, puff } from '../effects/dust.js';
 import { FN, fP, fV } from '../effects/flares.js';
 import { gunSound, noiseHit, ping } from '../core/sound.js';
@@ -127,7 +128,7 @@ let bli = 0;
 const muzF = noMask(new THREE.Mesh(new THREE.ConeGeometry(0.16, 1.1, 10).rotateX(-PI / 2), blM()));
 scene.add(muzF);
 export const mMis = mat(0xc9ccce, 0.45, 0.2),
-  missiles = [0, 1, 2, 3].map(() => {
+  missiles = [0, 1, 2, 3, 4, 5].map(() => {
     const g = new THREE.Group(),
       b = new THREE.CylinderGeometry(0.09, 0.09, 2.9, 16);
     b.rotateX(PI / 2);
@@ -393,10 +394,72 @@ export const nextTgt = () => {
   WP.lock = 0;
   WP.hold = 6;
 };
+/* A gun that turns: it points at the target and leads it. Without a target it points ahead */
+let gside = -1;
+const aim = V3(0, 0, -1),
+  muz = [0, 0, -1];
+function aimGun(A, dt) {
+  let az = 0,
+    el = -0.05;
+  const t = WP.tgt;
+  if (t && !t.dead && t.d < 3500 && !S.landed) {
+    const T = (t.d / A.mv) * (1 + (0.14 * t.d) / A.mv),
+      p = t.p.clone().addScaledVector(t.v, T).addScaledVector(S.v, -T).sub(S.p);
+    p.y += 4.9 * T * T;
+    p.applyQuaternion(S.q.clone().invert());
+    az = Math.atan2(-p.x, -p.z);
+    el = Math.atan2(p.y - A.turret[1], hypot(p.x, p.z));
+  }
+  RO.gun[0] += clamp(clamp(az, -1.5, 1.5) - RO.gun[0], -2 * dt, 2 * dt);
+  RO.gun[1] += clamp(clamp(el, -1.05, 0.19) - RO.gun[1], -1.4 * dt, 1.4 * dt);
+  if (A.sides && Math.abs(az) > 0.06) gside = az > 0 ? -1 : 1; // the gunner on the side of the target fires
+  const [a, e] = RO.gun;
+  aim.set(-sin(a) * cos(e), sin(e), -cos(a) * cos(e));
+  muz[0] = aim.x;
+  muz[1] = aim.y;
+  muz[2] = aim.z;
+  aim.applyQuaternion(S.q);
+}
+/* Where does a bomb fall, and which ground target can it reach by gliding? */
+const fall = V3();
+function impact() {
+  const p = S.p.clone(),
+    v = S.v.clone();
+  for (let t = 0; t < 40; t += 0.25) {
+    v.y -= 9.8 * 0.25;
+    p.addScaledVector(v, 0.25);
+    if (p.y < gAt(p.x, p.z)) break;
+  }
+  return fall.copy(p);
+}
+function bombTgt() {
+  const f = impact(),
+    r = S.p.distanceTo(f) * 0.45 + 200;
+  let best = null,
+    bd = r;
+  for (const t of targets) {
+    if (t.dead || t.air || t.off || state.sea) continue;
+    const d = hypot(t.p.x - f.x, t.p.z - f.z);
+    if (d < bd) ((bd = d), (best = t));
+  }
+  return best;
+}
 export function launch() {
   if (!state.playing || S.dead) return;
   if (S.landed) return say('Take off before you fire');
-  if (!WP.mis) return say('No missiles left. Land at a base to rearm');
+  if (!ARMS[kind].mis) return say('The ' + Q.name + ' carries no missiles. Use the guns');
+  if (!WP.mis) return say((ARMS[kind].bomb ? 'No bombs' : 'No missiles') + ' left. Land at a base to rearm');
+  if (ARMS[kind].bomb) {
+    // a bomb falls with or without a target
+    const m = missiles.find((m) => !m.on);
+    if (WP.q || !m) return;
+    WP.q = 1;
+    WP.doorT = 2.2;
+    WP.pend = { m, t: 0.7, tg: bombTgt() };
+    return say(
+      WP.pend.tg ? 'Bomb away: guided to ' + WP.pend.tg.name : 'Bomb away: no target, it falls ahead',
+    );
+  }
   if (WP.lock < 1 || !WP.tgt)
     return say(WP.tgt ? 'Hold the target in front until it locks' : 'No target ahead');
   if (WP.q) return;
@@ -420,7 +483,12 @@ export function weaponTick(dt) {
   if (S.landed && onPad() && (WP.gun < A.gun || WP.mis < A.mis) && state.playing) {
     rearm();
     ping();
-    say('Rearmed: ' + A.gun + ' rounds and ' + A.mis + ' missiles');
+    say(
+      'Rearmed: ' +
+        [A.gun && A.gun + ' rounds', A.mis && A.mis + (A.bomb ? ' bombs' : ' missiles')]
+          .filter(Boolean)
+          .join(' and '),
+    );
   }
   for (const t of targets) {
     if (t.dead) {
@@ -487,9 +555,11 @@ export function weaponTick(dt) {
       : max(0, WP.lock - dt * 2);
   if (was < 1 && WP.lock == 1 && WP.mis) ping();
   // cannon
-  const want = live && !S.landed && (K.KeyJ || WP.touch || WP.pad),
+  if (A.turret) aimGun(A, dt);
+  const D0 = A.turret ? aim : F,
+    want = live && !S.landed && (K.KeyJ || WP.touch || WP.pad),
     fire = want && WP.gun > 0;
-  if (want && !WP.gun && !WP.dry) {
+  if (want && A.gun && !WP.gun && !WP.dry) {
     WP.dry = 1;
     say('Cannon empty. Land at a base to rearm');
   }
@@ -501,12 +571,16 @@ export function weaponTick(dt) {
       WP.gun--;
       const b = bul[bi++ % BN],
         m = A.muz[WP.n++ % A.muz.length];
+      if (A.turret)
+        A.muz[0] = [0, 1, 2].map(
+          (i) => A.turret[i] + muz[i] * A.turret[3] + (i || !A.sides ? 0 : A.sides * gside),
+        );
       b.p
         .set(...m)
         .applyQuaternion(S.q)
         .add(S.p);
       b.v
-        .copy(F)
+        .copy(D0)
         .multiplyScalar(A.mv)
         .add(tv.set(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).multiplyScalar(5))
         .add(S.v);
@@ -525,7 +599,7 @@ export function weaponTick(dt) {
     WP.on = !!fire;
     gunSound(fire);
   }
-  muzF.quaternion.copy(S.q);
+  A.turret ? muzF.quaternion.setFromUnitVectors(V3(0, 0, -1), aim) : muzF.quaternion.copy(S.q);
   muzF.material.opacity = fire && rnd() < 0.75 ? 0.9 : 0;
   muzF.scale.setScalar(0.7 + rnd() * 0.7);
   if (fire && rnd() < 0.4)
@@ -594,6 +668,7 @@ export function weaponTick(dt) {
     if (live) {
       WP.mis--;
       m.on = 1;
+      m.bomb = A.bomb;
       m.t = 0;
       m.tg = tg;
       m.p
@@ -609,13 +684,26 @@ export function weaponTick(dt) {
   for (const m of missiles) {
     if (!m.on) continue;
     m.t += dt;
-    const burn = m.t > 0.38 && m.t < 5,
+    const burn = !m.bomb && m.t > 0.38 && m.t < 5,
       t = m.tg;
     let sp = m.v.length();
     if (burn) m.v.addScaledVector(m.d, (sp < 950 ? 260 : 20) * dt);
-    else if (m.t > 5) m.v.multiplyScalar(exp(-0.1 * dt));
-    if (m.t <= 0.38) m.v.y -= 9.8 * dt;
-    if (m.t > 0.45 && t && !t.dead) {
+    else if (m.bomb) {
+      m.v.y -= 9.8 * dt;
+      if (m.tg && !m.tg.dead && m.t > 0.8) {
+        // small wings steer it: aim the fall at the target
+        const dy = m.p.y - m.tg.p.y,
+          T = max(0.3, (m.v.y + sqrt(max(0, m.v.y ** 2 + 19.6 * dy))) / 9.8);
+        tv.set(
+          (2 * (m.tg.p.x - m.p.x - m.v.x * T)) / (T * T),
+          0,
+          (2 * (m.tg.p.z - m.p.z - m.v.z * T)) / (T * T),
+        );
+        m.v.addScaledVector(tv.clampLength(0, 14), dt);
+      }
+    } else if (m.t > 5) m.v.multiplyScalar(exp(-0.1 * dt));
+    if (m.t <= 0.38 && !m.bomb) m.v.y -= 9.8 * dt;
+    if (!m.bomb && m.t > 0.45 && t && !t.dead) {
       const r = V3().subVectors(t.p, m.p),
         V = V3().subVectors(t.v, m.v),
         R2 = r.lengthSq(),
@@ -658,10 +746,16 @@ export function weaponTick(dt) {
       }
     if (
       m.on &&
-      (m.p.y < gAt(m.p.x, m.p.z) || m.t > 16 || (state.sea && m.t > 0.3 && hitRig(m.p.x, m.p.y, m.p.z, 0)))
+      (m.p.y < gAt(m.p.x, m.p.z) ||
+        m.t > (m.bomb ? 60 : 16) ||
+        (state.sea && m.t > 0.3 && hitRig(m.p.x, m.p.y, m.p.z, 0)))
     ) {
       m.on = 0;
-      if (m.t <= 16) {
+      if (m.bomb) {
+        m.p.y += 2;
+        blast(m.p, 17);
+        for (const t of targets) if (!t.air && !t.off && t.p.distanceTo(m.p) < 45) damage(t, 99);
+      } else if (m.t <= 16) {
         m.p.y += 1;
         blast(m.p, 6);
       }
@@ -705,9 +799,26 @@ export function armsHud(g, w, h, pr) {
   g.textAlign = 'center';
   g.font = '600 16px "Saira Semi Condensed",sans-serif';
   g.fillStyle = WP.gun ? '#fff6ea' : '#ffb08a';
-  g.fillText('Cannon ' + WP.gun, w / 2 - 62, h - 24);
+  if (A.gun) g.fillText((A.sides ? 'Guns ' : 'Cannon ') + WP.gun, w / 2 - 62, h - 24);
   g.fillStyle = WP.mis ? '#fff6ea' : '#ffb08a';
-  g.fillText('Missiles ' + WP.mis, w / 2 + 62, h - 24);
+  if (A.mis) g.fillText((A.bomb ? 'Bombs ' : 'Missiles ') + WP.mis, w / 2 + (A.gun ? 62 : 0), h - 24);
+  if (A.bomb && !S.landed) {
+    // where the next bomb falls
+    const T = bombTgt(),
+      q = pr(T ? T.p : fall);
+    if (q.f) {
+      g.strokeStyle = g.fillStyle = T ? '#ff8a5c' : '#b9f7a8';
+      g.lineWidth = 2;
+      g.beginPath();
+      g.arc(q.x, q.y, 16, 0, 7);
+      g.moveTo(q.x - 26, q.y);
+      g.lineTo(q.x + 26, q.y);
+      g.stroke();
+      g.fillText(T ? T.name : 'Bomb', q.x, q.y + 32);
+    }
+    g.strokeStyle = g.fillStyle = '#fff6ea';
+    return;
+  }
   if (S.landed || !t) return;
   const q = pr(t.p);
   if (!q.f) return;
@@ -735,10 +846,14 @@ export function armsHud(g, w, h, pr) {
   }
   g.font = '500 14px "Saira Semi Condensed",sans-serif';
   g.fillText(t.name + '  ' + (t.d / 1000).toFixed(1) + ' km', q.x, q.y + s * 1.55 + 15);
-  if (lk) g.fillText(WP.mis ? 'Locked' : 'Locked, no missiles', q.x, q.y - s * 1.55 - 12);
+  if (lk) g.fillText(!A.mis ? 'Target' : WP.mis ? 'Locked' : 'Locked, no missiles', q.x, q.y - s * 1.55 - 12);
   if (t.d < 2200) {
     const T = (t.d / A.mv) * (1 + (0.14 * t.d) / A.mv),
-      P = S.p.clone().addScaledVector(fwd(), t.d).addScaledVector(S.v, T).addScaledVector(t.v, -T);
+      P = S.p
+        .clone()
+        .addScaledVector(A.turret ? aim : fwd(), t.d)
+        .addScaledVector(S.v, T)
+        .addScaledVector(t.v, -T);
     P.y -= 4.9 * T * T;
     const u = pr(P);
     if (u.f) {

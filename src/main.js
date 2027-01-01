@@ -22,6 +22,9 @@ import './effects/plume.js';
 import './aircraft/khamsin.js';
 import './aircraft/f35.js';
 import './aircraft/f22.js';
+import './aircraft/blackhawk.js';
+import './aircraft/apache.js';
+import './aircraft/b2.js';
 import './aircraft/data.js';
 import './effects/dust.js';
 import './effects/flares.js';
@@ -151,6 +154,7 @@ import { Hh, W, renderFrame, resize } from './core/post.js';
 import { callStorm, stormTick, toggleStorm } from './world/storm.js';
 import { landMode, parkCold, spawn, step } from './game/flight.js';
 import { resetOrni, toggleGear, toggleHover, toggleWingLock } from './game/ornithopter.js';
+import { RO } from './aircraft/heli/config.js';
 import { go, pause } from './game/session.js';
 import { input, nextTime, nextView } from './game/input.js';
 import { camera, drawHud, pose } from './game/view.js';
@@ -440,6 +444,7 @@ async function boot(d) {
     tap,
     toggleGear,
     resetOrni,
+    RO,
     parkCold,
     O,
     TU,

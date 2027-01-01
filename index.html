@@ -44,7 +44,7 @@
       <div>
         <h1>Saltwind</h1>
         <p>
-          Choose the Sirocco, a heavy assault ornithopter with six beating wings, the Khamsin, a heavier one that carries passengers, an F-35B, or an F-22A. Over
+          Choose the Sirocco, a heavy assault ornithopter with six beating wings, the Khamsin, a heavier one that carries passengers, a UH-60M Black Hawk, an AH-64E Apache, an F-35B, an F-22A, or a B-2A Spirit. Over
           the desert of Tevaar, fly through the city of Meridane, visit the giant dredges, find the eight
           weather masts, or just fly. Harrows, animals up to 1 km long, swim below the deep sand and hunt for
           anything that shakes the ground. Orrin is one shallow sea with waves as high as a building, and every few
@@ -65,8 +65,11 @@
             <select id="air">
               <option value="sirocco">Sirocco, assault ornithopter</option>
               <option value="khamsin">Khamsin, heavy ornithopter</option>
+              <option value="blackhawk">UH-60M Black Hawk, transport helicopter</option>
+              <option value="apache">AH-64E Apache, attack helicopter</option>
               <option value="f35">F-35B, jet with lift fan</option>
               <option value="f22">F-22A, runway fighter</option>
+              <option value="b2">B-2A Spirit, stealth bomber</option>
             </select></label
           >
           <label
@@ -88,7 +91,7 @@
           <label id="fromL"
             >Start
             <select id="from">
-              <option value="ground">On the pad, cold (ornithopters)</option>
+              <option value="ground">On the pad, cold (ornithopters, helicopters)</option>
               <option value="air">In flight</option>
               <option value="dredge">Near a dredge</option>
               <option value="harrow">Harrow encounter</option>
@@ -98,11 +101,11 @@
             </select></label
           >
           <label><input type="checkbox" id="assist" checked />Flight assist</label>
-          <label><input type="checkbox" id="mouse" checked />Mouse steering (ornithopters)</label>
+          <label><input type="checkbox" id="mouse" checked />Mouse steering (ornithopters, helicopters)</label>
           <label><input type="checkbox" id="inv" />Invert pitch</label>
           <label><input type="checkbox" id="snd" checked />Sound</label>
         </div>
-        <h2>Sirocco and Khamsin</h2>
+        <h2>Ornithopters and helicopters</h2>
         <dl>
           <dt>W / S, A / D</dt>
           <dd>Forward / backward, left / right</dd>
@@ -115,22 +118,22 @@
           <dt>Shift</dt>
           <dd>Hold for high power</dd>
           <dt>H, F, G</dt>
-          <dd>Hover assistance, glide, landing gear</dd>
+          <dd>Hover assistance, glide (helicopters: engines to idle), landing gear</dd>
           <dt>U</dt>
           <dd>Tuning panel</dd>
         </dl>
-        <h2>F-35B and F-22A</h2>
+        <h2>F-35B, F-22A and B-2A</h2>
         <dl>
           <dt>W / S, A / D</dt>
           <dd>Nose down / up, bank left / right</dd>
           <dt>Q / E, ↑ / ↓</dt>
           <dd>Yaw, power</dd>
           <dt>Space</dt>
-          <dd>Hold for afterburner</dd>
+          <dd>Hold for afterburner (not the B-2A)</dd>
           <dt>G</dt>
           <dd>Landing mode on / off</dd>
           <dt>F + S</dt>
-          <dd>Hold for post-stall flight (cobra)</dd>
+          <dd>Hold for post-stall flight (B-2A: F is the air brake)</dd>
         </dl>
         <h2>All aircraft</h2>
         <dl>
@@ -139,7 +142,7 @@
           <dt>C, M</dt>
           <dd>Change aircraft, change world</dd>
           <dt>J, K, L</dt>
-          <dd>Cannon, missile, next target</dd>
+          <dd>Cannon, missile or bomb, next target</dd>
           <dt>X, N, B</dt>
           <dd>Flares, chase drone, sandstorm</dd>
           <dt>Y, O</dt>
@@ -152,7 +155,7 @@
           <dd>Look around, zoom</dd>
         </dl>
         <p>
-          The F-35B lands with G and then ↓. The F-22A cannot hover: push G, fly through the squares to the
+          The F-35B lands with G and then ↓. The F-22A and the B-2A cannot hover: push G, fly through the squares to the
           runway, and hold ↑ for a take-off run.
         </p>
       </div>

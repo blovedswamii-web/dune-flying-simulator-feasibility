@@ -29,6 +29,7 @@ import { Q } from '../aircraft/data.js';
 import { O, TU } from '../aircraft/sirocco/tuning.js';
 import { thump, whine } from '../core/sound.js';
 import { cabin } from '../world/lift/crew.js';
+import { autorotate, resetHeli, stepHeli } from './helicopter.js';
 
 const G = 9.81;
 const F = V3(),
@@ -81,6 +82,10 @@ export function resetOrni(cold = false) {
   offT = downT = idleT = 0;
   anchored = false;
   gust.set(0, 0, 0);
+  if (Q.rotor) {
+    O.gearT = 1;
+    resetHeli(cold);
+  }
 }
 export const toggleHover = () => {
   if (S.landed) return say('Hover assistance works in the air');
@@ -92,12 +97,14 @@ export const toggleHover = () => {
 };
 export const toggleGear = () => {
   if (S.landed) return say('The landing gear is locked on the ground');
+  if (Q.rotor) return say('The wheels of this helicopter do not fold');
   O.gearT = O.gearT ? 0 : 1;
   O.gearHand = true;
   whine(O.gearT ? 0.7 : 1);
   say(O.gearT ? 'Landing gear down' : 'Landing gear up');
 };
 export const toggleWingLock = () => {
+  if (Q.rotor) return autorotate();
   if (S.glide) {
     S.glide = false;
     S.hs = S.hy = null;
@@ -125,7 +132,15 @@ export const landHeli = () => {
 };
 
 /* Power system: cold, start, run, shut down */
+/* Messages during the start */
+const START = ['Hydraulic pressure: wing locks open', 'Wings unfold', 'Wingbeat starts'];
+const START_H = [
+  'Battery and auxiliary power',
+  'Engine 1 and engine 2 start',
+  'Rotor brake off: the rotor turns',
+];
 function systems(dt, col) {
+  const words = Q.rotor ? START_H : START;
   const was = O.boot;
   if (!S.landed) {
     if (O.sys != 2) O.sys = 2;
@@ -141,9 +156,9 @@ function systems(dt, col) {
   if (O.sys == 1) {
     O.boot += dt / TU.boot[0];
     const pass = (t) => was < t && O.boot >= t;
-    if (pass(0.17)) (say('Hydraulic pressure: wing locks open'), thump(1.2));
-    if (pass(0.34)) (say('Wings unfold'), whine(0.6));
-    if (pass(0.62)) (say('Wingbeat starts'), thump(2));
+    if (pass(0.17)) (say(words[0]), thump(1.2));
+    if (pass(0.34)) (say(words[1]), whine(0.6));
+    if (pass(0.62)) (say(words[2]), thump(Q.rotor ? 0.7 : 2));
     if (O.boot >= 1) {
       O.boot = 1;
       O.sys = 2;
@@ -185,6 +200,7 @@ export function stepOrni(dt, I, env, crash, kick) {
     col = S.col || 0,
     boost = S.landed ? 0 : I.boost;
   systems(dt, col);
+  if (Q.rotor) return stepHeli(dt, I, env, crash, kick);
   const run = O.sys == 2;
   S.fold = 1 - ss(0.3, 0.62, O.boot);
   up.set(0, 1, 0).applyQuaternion(S.q);

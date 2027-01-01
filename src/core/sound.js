@@ -4,6 +4,9 @@ import { S, ST, state } from './state.js';
 import { U, cam } from './renderer.js';
 import { makeWings } from './sound-wings.js';
 import { makeHeavy } from './sound-heavy.js';
+import { makeRotorSound } from './sound-rotor.js';
+import { RO } from '../aircraft/heli/config.js';
+import { TU } from '../aircraft/sirocco/tuning.js';
 import { O } from '../aircraft/sirocco/tuning.js';
 import { near } from '../world/lift/patrol.js';
 import { stormEdge } from '../world/landing.js';
@@ -125,6 +128,7 @@ export function sound() {
       noise: n,
       wings: makeWings(AC, n, out),
       heavy: makeHeavy(AC, n, out),
+      rotor: makeRotorSound(AC, n, out),
       other: makeHeavy(AC, n, out),
       roar: nz('lowpass', 420, 0.6),
       hiss: nz('highpass', 2600, 0.4),
@@ -173,8 +177,9 @@ export function mix() {
   const j = Q.jet ? 1 : 0;
   const D = cam.position.distanceTo(S.p),
     inside = state.view == 1 && state.playing ? 1 : 0;
-  au.wings(j || Q.heavy ? 0 : on, D);
+  au.wings(j || Q.heavy || Q.rotor ? 0 : on, D);
   au.heavy(Q.heavy ? on : 0, D, O, S, inside);
+  au.rotor(Q.rotor ? on : 0, D, RO, TU, V, inside);
   if (near.e)
     au.other(
       near.D < 2600 && !state.sea ? on * (inside ? 0.4 : 0.8) : 0,
